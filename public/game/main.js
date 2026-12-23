@@ -249,7 +249,7 @@ function openMenu(){
 }
 function menu(){
   panel('旅の支度',body=>{
-    text(body,`${state.gold} G　·　${regions[Math.min(9,state.chapter)].goal}`);
+    text(body,`${state.gold} G　·　${state.chapter===regions.length?'すべての灯火と星炉の記録を集めた。':regions[state.chapter].goal}`);
     const l=list(body,true);
     l.append(row('仲間・育成','',partyList),row('道具袋','',bag),row('装備','',()=>partyList(true)),
       row('地図・転移','',chart),row('図鑑','',bestiary),row('依頼・称号','',journal),
@@ -282,7 +282,7 @@ function training(h){
 function equipment(h){
   panel(`${personName(state,h)}の装備`,body=>{
     const l=list(body);
-    for(const slot of slots)l.append(row(slot,items[h.gear[slot]]?.name??'空き',()=>equipmentSlot(h,slot)));
+    for(const slot of slots)l.append(row(slot==='飾り'?'アクセサリー':slot,items[h.gear[slot]]?.name??'空き',()=>equipmentSlot(h,slot)));
   },()=>partyList(true));
 }
 function gearDescription(id,h,slot){
@@ -294,7 +294,7 @@ function gearDescription(id,h,slot){
   }).join('　')||'能力差なし';
 }
 function equipmentSlot(h,slot){
-  panel(slot,body=>{
+  panel(slot==='飾り'?'アクセサリー':slot,body=>{
     const previous=h.gear[slot], l=list(body);
     if(previous)l.append(row('外す','',()=>{
       delete h.gear[slot];
