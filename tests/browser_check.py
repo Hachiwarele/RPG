@@ -24,6 +24,7 @@ with sync_playwright() as p:
         page=context.new_page()
         errors=[]
         page.on('pageerror',lambda error:errors.append(str(error)))
+        page.on('console',lambda message:errors.append(message.text) if message.type=='error' else None)
         page.on('response',lambda response:errors.append(f'{response.status}: {response.url}') if response.status>=400 else None)
         page.goto(BASE)
         page.evaluate('navigator.serviceWorker.ready')
@@ -75,6 +76,7 @@ with sync_playwright() as p:
                     break
             page.get_by_role('button',name='攻撃',exact=True).wait_for(timeout=5000)
             check_fit(page)
+            page.wait_for_timeout(300)
             shot(page,'battle-390')
             page.get_by_role('button',name='速度 1×').click()
             page.get_by_role('button',name='速度 2×').click()

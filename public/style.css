@@ -247,7 +247,7 @@ button, h1, h2, p { margin: 0; }
   .title { padding-block: 32px 20px; }
 }
 @media (max-width: 540px) {
-  .game { justify-content: flex-start; padding: max(11px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+  .game { padding: max(11px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
   .screen { aspect-ratio: 1 / 1; }
   .title { padding-block: 30px 20px; }
   .title h1 { font-size: clamp(33px, 9.5vw, 51px); }
@@ -276,3 +276,5 @@ button, h1, h2, p { margin: 0; }
   #view { object-fit: cover; }
 }
 .form-label input { font-size: 16px; }
+
+.objective { margin: 1px 0 0; padding: 6px 2px 4px; border-top: 1px solid #303d47; color: #d5c4a6; font-size: 12px; }

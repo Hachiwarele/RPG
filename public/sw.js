@@ -5,7 +5,8 @@ const prefix='legacy-flame:'+scope+':';
 const version=prefix+self.FLAME_CACHE.version;
 const INDEX=new URL('index.html',scope).href;
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(version).then(cache=>cache.addAll(self.FLAME_CACHE.assets)));
+  const assets=self.FLAME_CACHE.assets.map(path=>new Request(new URL(path,scope),{cache:'reload'}));
+  event.waitUntil(caches.open(version).then(cache=>cache.addAll(assets)));
 });
 self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==version).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));

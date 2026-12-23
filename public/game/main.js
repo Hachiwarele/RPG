@@ -12,7 +12,7 @@ import {createSound} from './audio.js';
 
 const $=id=>document.getElementById(id);
 const scene=$('scene'),overlay=$('overlay'),canvas=$('view'),paint=canvas.getContext('2d');
-const consoleUI=$('console'),saveIndicator=$('save-indicator');
+const consoleUI=$('console'),saveIndicator=$('save-indicator'),objective=$('objective');
 paint.imageSmoothingEnabled=false;
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
 const preferenceKey='legacy-of-the-flame.settings';
@@ -93,6 +93,7 @@ function showTitle(){
   closePanel();dialog=null;state=null;battle=null;
   ++resolution;locked=false;clearTimeout(autoTimer);
   consoleUI.hidden=true;
+  objective.hidden=true;
   sound.scene('field');
   scene.replaceChildren();
   const title=el('section','title'),logo=el('div','title-lockup');
@@ -184,6 +185,8 @@ function showField(){
   const map=maps[state.map];
   scene.replaceChildren(el('div','zone',map.name),ribbon());
   consoleUI.hidden=false;
+  objective.hidden=false;
+  objective.textContent=goal();
   sound.scene(map.mode);
 }
 function showDialog(lines,persistent=false,after){
@@ -247,9 +250,10 @@ function openMenu(){
   if(page){closePanel();return;}
   menu();
 }
+function goal(){return state.chapter===regions.length?'すべての灯火と星炉の記録を集めた。':regions[state.chapter].goal;}
 function menu(){
   panel('旅の支度',body=>{
-    text(body,`${state.gold} G　·　${state.chapter===regions.length?'すべての灯火と星炉の記録を集めた。':regions[state.chapter].goal}`);
+    text(body,`${state.gold} G　·　${goal()}`);
     const l=list(body,true);
     l.append(row('仲間・育成','',partyList),row('道具袋','',bag),row('装備','',()=>partyList(true)),
       row('地図・転移','',chart),row('図鑑','',bestiary),row('依頼・称号','',journal),
@@ -475,7 +479,7 @@ function beginBattle(tier,boss){
   battle=startBattle(state,tier,boss);
   battle.biome=regions[tier].biome;
   battle.log=[`${battle.enemies.map(e=>e.name).join('、')}が現れた。`];
-  sound.scene(boss?'boss':'battle');showBattle();scheduleAuto();
+  sound.scene(boss?'boss':'battle');showBattle();drawFrame(Math.floor(performance.now()/164));scheduleAuto();
 }
 function nextActor(){return livingParty(battle).find(p=>!battle.commands[p.index]);}
 function showBattle(){
@@ -671,18 +675,22 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('pagehide',()=>{if(state&&!battle)persist();});
 let lastFrame=-1;
+function drawFrame(count){
+  paint.fillStyle='#192530';
+  paint.fillRect(0,0,canvas.width,canvas.height);
+  if(battle)renderBattle(paint,battle,count);
+  else if(state)renderField(paint,state,count);
+  else renderTitle(paint,count);
+}
 function animate(now){
   const count=Math.floor(now/164);
   if(count!==lastFrame){
     lastFrame=count;
-    paint.fillStyle='#192530';paint.fillRect(0,0,canvas.width,canvas.height);
-    if(battle)renderBattle(paint,battle,count);
-    else if(state)renderField(paint,state,count);
-    else renderTitle(paint,count);
+    drawFrame(count);
   }
   requestAnimationFrame(animate);
 }
 $('sound-toggle').setAttribute('aria-pressed',String(profile.mute));
 showTitle();
 requestAnimationFrame(animate);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});

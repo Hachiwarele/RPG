@@ -28,7 +28,7 @@ def landscape(name,p):
     title=name=='title'
     im=Image.new('RGB',(W,H))
     d=ImageDraw.Draw(im)
-    for y in range(180):
+    for y in range(H):
         t=(y//3)*3/180
         d.line((0,y,W,y),fill=mix(a,b,min(t,1)))
     for _ in range(125 if title else 37):
