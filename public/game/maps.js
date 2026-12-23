@@ -1,0 +1,264 @@
+import {regions,fieldNotes,quests} from './story.js';
+
+export const worldLocations = [
+  [[5,19],[9,16]],[[13,13],[13,8]],[[8,6],[4,4]],[[20,18],[20,24]],
+  [[35,25],[43,28]],[[40,10],[45,5]],[[33,8],[32,4]],[[40,17],[48,15]],
+  [null,[51,20]],[null,[51,8]],
+];
+const worldPaths = [
+  [[5,19],[5,17],[9,17],[9,16],[13,16],[13,8],[13,6],[8,6],[8,4],[4,4]],
+  [[13,16],[17,16],[17,18],[23,18]],
+  [[20,18],[20,24]],
+  [[30,18],[32,18],[32,25],[35,25],[35,28],[43,28]],
+  [[35,25],[40,25],[40,10],[45,10],[45,5]],
+  [[40,10],[33,10],[33,8],[32,8],[32,4]],
+  [[40,17],[48,17],[48,15],[51,15],[51,20]],
+  [[48,15],[48,8],[51,8]],
+];
+export const W=55, H=34;
+const noise=(x,y)=>((x*73856093 ^ y*19349663)>>>0)%100;
+const grid=(w,h,fn)=>Array.from({length:h},(_,y)=>Array.from({length:w},(_,x)=>fn(x,y)));
+const world=grid(W,H,(x,y)=>{
+  const bank=22+(y%9<4?1:0);
+  if(x<2||x>52||y<2||y>31)return '~';
+  if(x>=bank&&x<=29)return '~';
+  if(x>29&&y>21)return noise(x,y)<14?'^':'s';
+  if(x>30&&y<12)return noise(x,y)<27?'^':'i';
+  if(x>=39&&y<=21)return noise(x,y)<12?'^':'r';
+  if(x<16&&y<11)return noise(x,y)<53?'T':'g';
+  if(noise(x,y)<13)return '^';
+  return noise(x,y)>69?'T':'g';
+});
+for(const line of worldPaths){
+  for(let i=1;i<line.length;i++){
+    let [x,y]=line[i-1]; const [ex,ey]=line[i];
+    for(;;){
+      if(world[y][x]!=='~'||x===23||x===29)world[y][x]='.';
+      if(x===ex&&y===ey)break;
+      x+=Math.sign(ex-x); y+=Math.sign(ey-y);
+    }
+  }
+}
+world[18][23] = 'p';
+world[18][29] = 'p';
+const marker=(kind,x,y,data={})=>({kind,x,y,...data});
+export const maps={world:{id:'world',name:'アウレの街道',biome:'meadow',grid:world,entities:[],mode:'field'}};
+const add=(id,name,biome,mode,grid,spawn,entities,tier)=>maps[id]={id,name,biome,mode,grid,spawn,entities,tier};
+
+const townPlans=[
+  {size:[18,13],doors:[[3,3],[7,3],[13,3],[14,8],[5,8]], square:[8,6],water:[[1,9],[2,9],[3,9],[2,10],[3,10],[4,10]], start:[9,11]},
+  {size:[19,14],doors:[[3,4],[8,4],[14,4],[4,9],[14,9]],square:[10,8],water:[[16,8],[16,9],[16,10],[16,11]],start:[9,12]},
+  {size:[20,13],doors:[[4,3],[9,3],[15,3],[4,8],[16,8]],square:[10,7],water:[],start:[10,11]},
+  {size:[20,14],doors:[[3,3],[8,3],[15,3],[3,8],[8,9]],square:[12,7],water:Array.from({length:25},(_,i)=>[14+i%5,8+Math.floor(i/5)]),start:[10,12]},
+  {size:[19,13],doors:[[4,3],[9,3],[15,3],[4,8],[14,8]],square:[10,7],water:[[6,7],[7,7],[6,8],[7,8]],start:[9,11]},
+  {size:[18,14],doors:[[3,4],[8,3],[14,4],[3,9],[13,9]],square:[9,8],water:[[14,6],[15,6]],start:[8,12]},
+  {size:[18,13],doors:[[3,3],[8,3],[13,3],[3,8],[13,8]],square:[9,7],water:[[1,8],[1,9]],start:[8,11]},
+  {size:[20,14],doors:[[3,4],[8,4],[15,4],[5,9],[14,9]],square:[10,7],water:[[2,7],[2,8],[17,7],[17,8]],start:[10,12]},
+];
+const service=['武器屋','防具屋','道具屋','宿屋','鍛冶屋'];
+townPlans.forEach((plan,tier)=>{
+  const r=regions[tier], [tw,th]=plan.size;
+  const base=({'desert':'s','snow':'i','citadel':'r','ruins':'r'})[r.biome]??'g';
+  const tiles=grid(tw,th,(x,y)=>x===0||y===0||x===tw-1||y===th-1?'T':x===plan.square[0]||y===plan.square[1]||x===plan.start[0]?'.':base);
+  const entities=[];
+  plan.water.forEach(([x,y])=>{tiles[y][x]='~';});
+  plan.doors.forEach(([x,y],i)=>{
+    for(let dx=-1;dx<=1;dx++)for(let dy=-2;dy<0;dy++)tiles[y+dy][x+dx]=dy===-2?'R':'h';
+    tiles[y][x]='.';
+    tiles[y+1][x]='.';
+    entities.push(marker('shop',x,y,{id:service[i],name:service[i],label:['剣','盾','薬','宿','炉'][i]}));
+  });
+  entities.push(marker('npc',plan.square[0]+2,plan.square[1],{
+    name:fieldNotes[tier][0],lines:[[fieldNotes[tier][0],fieldNotes[tier][1]]],art:tier===4?'smith':'woodcutter',
+  }));
+  entities.push(marker('quest',plan.square[0]-2,plan.square[1]+1,{name:quests[tier].person,art:['miko','knight','witch','astralmonk','smith','alchemist','minstrel','ranger'][tier]}));
+  if(tier>=1&&tier<=3)entities.push(marker('recruit',plan.square[0],plan.square[1]-1,{name:['','キアン','ネリ','トワ'][tier],art:['','knight','witch','astralmonk'][tier]}));
+  const [sx,sy]=plan.start;
+  tiles[sy+1][sx]='.';
+  entities.push(marker('exit',sx,sy+1,{name:'街道へ',to:'world',at:worldLocations[tier][0]}));
+  add(`t${tier}`,r.town,r.biome,'town',tiles,plan.start,entities,tier);
+});
+
+// Entry, switches, inscriptions, routes and treasure are laid out per floor.
+const plans=[
+[
+  [
+    '###############','#..C...#....A.#','#.###..#.##..##','#...#....#....#',
+    '#...##...#.#..#','#..T.....#....#','###.####.#.####','#...#....#....#',
+    '#.#.#.##...#..#','#.#...##......#','#E...C....?C..#','###############',
+  ],[
+    '###############','#......#...B..#','#..C...#...G..#','#..#...##.....#',
+    '####.........##','#....#....T...#','#.####.#...##.#','#.H....#......#',
+    '#....###.##..C#','#...L....##...#','#E..##........#','###############',
+  ],
+],[
+  [
+    '#################','#..C#~~~~~~#...A#','#...#~~~~~~#....#','#...#~~.~~~#.####',
+    '#.TS###G####....#','#...............#','#.#####.#######.#','#....#...#......#',
+    '###.##.#.#.###..#','#E.....#...#....#','#...C......#..?C#','#################',
+  ],[
+    '#################','#..L..#~~~#....B#','#.....#~~~#....G#','#.#####~~~####..#',
+    '#...............#','###.###...###.#.#','#C....#...#...#.#','#...#.....#.#...#',
+    '#.#.#####.#.###.#','#E......T.......#','#################',
+  ],
+],[
+  [
+    '#################','#C...#...#.....A#','#.##.#.#.#.###.##','#.##...#...#....#',
+    '#.#####.###.#...#','#.......T...##..#','#.####..###..#.##','#....#..#C...#..#',
+    '####.#..#.####..#','#E...#.........?#','#################',
+  ],[
+    '#################','#....C#..#.....B#','#..##.#..#.###.G#','#.......T#.#....#',
+    '###.#..#...#....#','#...#..#..##.##.#','#.#....#..##..#.#','#.#.####...L.H#.#',
+    '#.#....#.######.#','#E..............#','#################',
+  ],
+],[
+  [
+    '#################','#~~..C#~~...#..A#','#~....#~....#...#','#~.#..#..##.G...#',
+    '#~.#..#..#~~~...#','#~.##...T#~~~...#','#...#....#~~~##.#','#...###..#~~~#..#',
+    '#.E..C........S.#','#~.....#..?C....#','#################',
+  ],[
+    '#################','#~~~~..L.#...B..#','#~~~..####...G..#','#~~..#......##..#',
+    '#..T.#.~~~#.....#','#.#..#~~~~##.##.#','#.#....~~.....#.#','#.##.#..~.##..#.#',
+    '#E...#........C.#','#################',
+  ],
+],[
+  [
+    '#################','#E...........#..#','#.##.#.#####.#..#','#....#.....#.#..#',
+    '#.##.###.#.#.S..#','#.##.....#...#..#','#....##..#.##.###','###..##..#..#...#',
+    '#.C..T...##.G.A.#','#...?C..........#','#################',
+  ],[
+    '#################','#B...G..........#','########.#.#.##.#','#...T....#.#..L.#',
+    '#.##.#####.#.##.#','#....#C....#....#','#....#.#######..#','#.##.........#..#',
+    '#E...#..........#','#################',
+  ],
+],[
+  [
+    '#################','#.....A.G..#...C#','#.......#..#....#','#~~~~~###..#.##.#',
+    '#~~~~~#....#..S.#','#~...~#.##.#....#','#~.T.##....#..#.#','#~......##....#.#',
+    '#E..##.....##?C.#','#################',
+  ],[
+    '#################','#.C..#....B.#..L#','#....#....G.#...#','#.####......##..#',
+    '#......###...#..#','#..~...#T.....H.#','#.~.~~.#.###....#','#.~.~~...#......#',
+    '#E..~~#....##...#','#################',
+  ],
+],[
+  [
+    '#################','#E.....#........#','######.#.######.#','#......#...C....#',
+    '#.######..#.###.#','#...T..#..#...#.#','#.####.#..#.#.#.#','#....#....#.#...#',
+    '#....#####..G...#','#?C........S#..A#','#################',
+  ],[
+    '#################','#...#....B......#','#...#....G......#','#...##..###.#####',
+    '#...#..T..#.....#','#.C.#.....#..#L.#','#...###.###..#..#','#.#.....#..H.#..#',
+    '#E..............#','#################',
+  ],
+],[
+  [
+    '#################','#...........C...#','#.#####.#######.#','#.#...#.#...S.#.#',
+    '#.#...#.#.#.#.#.#','#.#.T.....#.#.#.#','#.#########.#.#.#','#.......A.G.#.#.#',
+    '#.######..###.#.#','#E...........?#.#','#################',
+  ],[
+    '#################','#......B........#','#.#####G#######.#','#.#...........#.#',
+    '#.#.##.T...##.#.#','#.#.##.....##C#.#','#.#...........#.#','#.######.######.#',
+    '#E.......L......#','#################',
+  ],
+],[
+  [
+    '#################','#C...#........A.#','#~~..#..###.##G.#','#~~~.#..#.......#',
+    '#......##...#S..#','#..?C..#..T.#...#','#......#....#...#','#..E............#','#################',
+  ],[
+    '#################','#B.....G...#..L.#','#..##..#####....#','#..#T........~..#',
+    '#....#..###..~..#','#.##....#.....C.#','#E......#.......#','#################',
+  ],
+],[
+  [
+    '#################','#E..#.....#..C..#','#.#...###.#.###.#','#.###...#...#...#',
+    '#...#.#.###.#.#.#','#.#.#.#.....#S#.#','#.#...#.#.T...#.#','#.#####.#####.#.#',
+    '#...?C......#..G#','#...........#..A#','#################',
+  ],[
+    '#################','#....#...B......#','#.##...##G#####.#','#...###....#....#',
+    '###...#..T...##.#','#...#.#.###...#.#','#.###....#..L#..#','#C..####.#......#',
+    '#E.......##.....#','#################',
+  ],
+],
+];
+export const dungeonNames=[
+  ['風止まり','根の寝床'],['貯水区','下流の堰'],['貸出回廊','綴じ紐の間'],['退潮棚','鐘貝の底'],
+  ['冷まし廊下','太陽炉'],['凍った潮目','骨の広間'],['割鐘階段','針の鐘楼'],
+  ['六環の前庭','灰冠の間'],['墓標の砂洲','返事のない浜'],['星滓の回廊','白炉心'],
+];
+for(let tier=0;tier<regions.length;tier++){
+  const r=regions[tier], [town,site]=worldLocations[tier];
+  if(town) maps.world.entities.push(marker('entrance',...town,{to:`t${tier}`,name:r.town,art:r.marker,tier,town:true}));
+  maps.world.entities.push(marker('entrance',...site,{to:`d${tier}-0`,name:r.site,art:tier===7?'castle':null,tier,hidden:tier>=8,secret:tier===8?'grave-coast':null}));
+  for(let floor=0;floor<2;floor++){
+    const id=`d${tier}-${floor}`,entities=[];
+    let spawn=[1,1];
+    const tiles=plans[tier][floor].map((row,y)=>[...row].map((c,x)=>{
+      const point=(type,data={})=>entities.push(marker(type,x,y,data));
+      if(c==='E'){
+        spawn=[x,y];
+        point('exit',{name:floor?'上層へ':'街道へ',to:floor?`d${tier}-0`:'world',at:floor?'stair':site,onStep:false});
+      }
+      if(c==='A')point('exit',{name:'下層へ',to:`d${tier}-1`,stair:true,onStep:false});
+      if(c==='C')point('chest',{id:`${id}-${x}-${y}`,item:floor?`m${tier}`:x%3===0?`e${tier}-${x%8}`:'tonic',count:floor?2:1});
+      if(c==='G')point('gate',{id:`gate-${id}`,name:'閂の扉'});
+      if(c==='S'||c==='L')point('lever',{id:`gate-${id}`,name:floor?'火皿の支柱':'古い仕掛け'});
+      if(c==='T')point('lore',{name:'古い標',text:floor?(tier===7?'イリオ。「火を集めれば、一度に皆を助けられると思った。」':`${r.seal}の記録。次の間に入る者は、敵が溜めを始めたら防御せよ。`):r.mechanic+' 壁の煤が途切れる場所には、横道が残っている。'});
+      if(c==='B')point('boss',{id:`b${tier}`,name:r.boss,art:r.art});
+      if(c==='?')return '?';
+      if(c==='H')point('spring',{id:`spring-${id}`,name:'旅人の手水'});
+      return '#~'.includes(c)?c:'.';
+    }));
+    if(!entities.some(e=>e.kind==='lever'))entities.find(e=>e.kind==='lore').secretSwitch=entities.some(e=>e.kind==='gate')?`gate-${id}`:null;
+    add(id,dungeonNames[tier][floor],r.biome,'dungeon',tiles,spawn,entities,tier);
+  }
+}
+
+maps.world.entities.push(marker('lore',49,20,{
+  name:'浜の白い花',text:'浜に流れ着いた花の下から、墓海へ下りる石段が現れた。',
+  hidden:true,tier:8,reveals:'grave-coast',
+}));
+
+const changedTerrain={
+  'd1-0':{'7,3':'f','8,3':'f','9,3':'f'},
+  'd3-0':{'10,4':'f','11,4':'f','12,4':'f'},
+  'd4-0':{'14,7':'v','15,7':'v','14,8':'v','15,8':'v'},
+  'd5-0':{'1,6':'f','1,7':'f','1,5':'f'},
+};
+for(const [id,cells] of Object.entries(changedTerrain)){
+  for(const [position,type] of Object.entries(cells)){
+    const [x,y]=position.split(',').map(Number);
+    maps[id].grid[y][x]=type;
+  }
+}
+
+export function cell(map,x,y){return map.grid[y]?.[x]??'#';}
+export function terrain(state,map,x,y){
+  const tile=cell(map,x,y);
+  if(tile==='f')return state.flags[`gate-${map.id}`]?'.':'~';
+  if(tile==='v')return state.flags[`gate-${map.id}`]?'.':'v';
+  return tile;
+}
+export function unlocked(state,tier){return tier<=state.chapter;}
+export function entityVisible(state,e){
+  if(e.hidden&&!unlocked(state,e.tier)||e.secret&&!state.flags[e.secret])return false;
+  if(e.kind==='recruit'&&state.party.length>maps[state.map].tier)return false;
+  if(e.kind==='boss'&&state.flags[e.id])return false;
+  return true;
+}
+export function passable(state,map,x,y){
+  const tile=terrain(state,map,x,y);
+  if('#TRh^v'.includes(tile))return false;
+  if(tile==='~'&&(map.id!=='world'||!state.inventory.boat))return false;
+  if(tile==='?'&&!state.flags[`${map.id}:${x}:${y}`])return false;
+  return !map.entities.some(e=>e.x===x&&e.y===y&&entityVisible(state,e)&&(
+    ['npc','quest','recruit','shop','chest','lever','boss','spring','lore'].includes(e.kind)||
+    e.kind==='gate'&&!state.flags[e.id]
+  ));
+}
+export function worldTier(x,y,chapter){
+  const nearest=worldLocations.slice(0,Math.max(1,Math.min(chapter+1,10)))
+    .map(([town,site],tier)=>({tier,d:Math.min(...[town,site].filter(Boolean).map(([a,b])=>(a-x)**2+(b-y)**2))}))
+    .sort((a,b)=>a.d-b.d);
+  return nearest[0].tier;
+}
