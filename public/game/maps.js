@@ -1,3 +1,5 @@
+import {monsters} from './catalog.js';
+import {errands} from './errand-data.js';
 import {dungeons,gateOpen,stoneAt,puzzleState} from './dungeon.js';
 import {regions,fieldNotes,quests,recruits} from './story.js';
 
@@ -246,7 +248,7 @@ for(let tier=0;tier<regions.length;tier++){
       if(c==='G')point('gate',{id:`gate-${id}`,name:'閉ざされた扉'});
       if(c==='S'||c==='L')point('lever',{id:`gate-${id}`,name:floor?'火皿の支柱':'古い仕掛け'});
       if(c==='T')point('lore',{name:'古い石碑',text:floor?(tier===7?'イリオ。「火を集めれば、一度に皆を助けられると思った。」':`${r.seal}の記録。次の間に入る者は、敵が溜めを始めたら防御せよ。`):r.mechanic+' 壁のすすが途切れる場所には、横道が残っている。'});
-      if(c==='B')point('boss',{id:`b${tier}`,name:r.boss,art:r.art});
+      if(c==='B')point('boss',{id:`b${tier}`,name:r.boss,art:monsters[`b${tier}`].art});
       if(c==='?')return '?';
       if(c==='H')point('spring',{id:`spring-${id}`,name:'旅人の泉'});
       return '#~'.includes(c)?c:'.';
@@ -285,6 +287,17 @@ for(const [id,cells] of Object.entries(changedTerrain)){
   }
 }
 
+for(const map of Object.values(maps).filter(m=>m.mode==='town'||/^s[1-3]-3$/.test(m.id))){
+  const [x,y]=map.spawn;
+  map.entities.push(marker('commission',x+2,y-1,{name:map.mode==='town'?'依頼掲示板':'宿の伝言板'}));
+}
+for(const q of errands){
+  for(const [index,goal] of q.goals.entries()){
+    if(goal.kind!=='lead')continue;
+    maps[goal.map].entities.push(marker('lead',goal.x,goal.y,{name:goal.name,art:goal.art,errand:q.id,index}));
+  }
+}
+
 export function cell(map,x,y){return map.grid[y]?.[x]??'#';}
 export function terrain(state,map,x,y){
   const tile=cell(map,x,y);
@@ -305,12 +318,16 @@ export function entityVisible(state,e){
     return state.party.some(member=>member.id===e.companion)===(e.kind==='quest');
   }
   if(e.kind==='boss'&&state.flags[e.id])return false;
+  if(e.kind==='lead'){
+    const progress=state.errands?.[e.errand];
+    return progress?.step===e.index&&!progress.done;
+  }
   return true;
 }
 export function facingEntity(state){
   const map=maps[state.map], [dx,dy]=state.face;
   const find=(x,y,predicate)=>map.entities.find(e=>e.x===x&&e.y===y&&predicate(e)&&entityVisible(state,e));
-  return find(state.x+dx,state.y+dy,e=>e.kind!=='decor')??find(state.x,state.y,e=>e.kind==='entrance'||e.kind==='exit');
+  return find(state.x+dx,state.y+dy,e=>e.kind!=='decor')??find(state.x,state.y,e=>['entrance','exit','lead','commission'].includes(e.kind));
 }
 export function passable(state,map,x,y){
   const tile=terrain(state,map,x,y);

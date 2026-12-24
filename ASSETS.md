@@ -91,3 +91,38 @@
 - `public/game/terrain-art.js` の地形、建物、家具、ランドマークと、`render.js` の街道施設・地形の仕掛けはプロジェクト独自のドット絵。隣のタイルに合わせて岸や道を描き、静止部分のみ描画バッファに保存する。
 - `public/game/battle-art.js` の属性・撃破エフェクト、`public/game/book.js` の道具アイコンはプロジェクト独自。外部の画像読み込みや新しい音源は使用していない。
 - 仲間、店員、魔物のアニメーションには、指定コミットから変換済みの Pixel Grove の PNG を使用。BGM と効果音は既存ファイルを使用する。
+
+## Ver.1.2 のモンスター素材
+
+同じ参照コミットの索引から重複を解消する26点を選び、従来と同じ隔離VMによる描画記録から透過PNGシートに変換。画像データを直接書く素材には、サイズを制限した模擬 ImageData を使用。ゲームから素材コードを実行することはありません。
+
+| PNG名 | 原題 | バッチ |
+| --- | --- | --- |
+| paperoni | 一つ目の提灯おばけ | `collection/331-16bit.js` |
+| puffcastle | 雲上のくじら城 | `collection/601-16bit.js` |
+| geodebat | 鉱洞の宝石コウモリ | `collection/681-16bit.js` |
+| deer | シカ | `collection/811-16bit.js` |
+| lion | ライオン | `collection/811-16bit.js` |
+| skeleton | スケルトン | `collection/831-16bit.js` |
+| dragon | ドラゴン | `collection/831-16bit.js` |
+| bee | ミツバチ | `collection/911-16bit.js` |
+| jellyfish | クラゲ | `collection/1111-16bit.js` |
+| griffin | グリフォン | `collection/2401-16bit.js` |
+| hydra | ヒュドラ | `collection/2401-16bit.js` |
+| deathknight | デスナイト | `collection/2401-16bit.js` |
+| wraith | レイス | `collection/2431-16bit.js` |
+| irongolem | 鉄のゴーレム | `collection/2441-16bit.js` |
+| crystalgolem | 水晶ゴーレム | `collection/2441-16bit.js` |
+| elderdragon | 古竜 | `collection/2461-16bit.js` |
+| voidboss | 虚空の覇者 | `collection/2461-16bit.js` |
+| gelatinouscube | ゼラチンキューブ | `collection/3341-16bit.js` |
+| dryad | 森の精霊ドライアド | `collection/3341-16bit.js` |
+| magmagolem | 溶岩ゴーレム | `collection/3351-16bit.js` |
+| fireelemental | 炎の精霊 | `collection/3351-16bit.js` |
+| shadowpanther | 双尾の漆黒魔豹 | `collection/3351-16bit.js` |
+| carbuncle | 紅玉の幻獣カーバンクル | `collection/3351-16bit.js` |
+| goblinking | ゴブリンキング | `collection/3361-16bit.js` |
+| lionfish | ミノカサゴ | `collection/3811-16bit.js` |
+| luna_moth | オオミズアオ | `collection/3841-16bit.js` |
+
+酸潮の骨魚、ことば食い、ほどけた名簿、星座の仮面、沈んだ鐘、遠雷の石羊の6点はオリジナル描画。シートは `scripts/creatures.py` で再生成できます。

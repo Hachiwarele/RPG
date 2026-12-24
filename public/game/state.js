@@ -1,3 +1,5 @@
+import {advanceErrands,discoverLead} from './errands.js';
+import {revealMap} from './exploration.js';
 import {dungeons,gateOpen,stoneAt,pushStone,dungeonStep} from './dungeon.js';
 import {formation,recordStep,recordSlide,resetFormation} from './formation.js';
 import {travelerName} from './name.js';
@@ -6,7 +8,7 @@ import {items,slots,gearStats,recipes,monsters,shopStock} from './catalog.js';
 import {maps,cell,passable,worldLocations,worldTier,unlocked,entityVisible,facingEntity} from './maps.js';
 
 export const xpFor=level=>level<2?0:Math.round(34*(level-1)**1.48);
-export const settingsDefault={bgm:55,sfx:65,mute:false,speed:1,auto:false};
+export const settingsDefault={bgm:55,sfx:65,mute:false,speed:1,auto:false,minimap:true};
 export const starter=(id,level=1)=>({
   id,level,xp:xpFor(level),sp:Math.max(0,level-1),hp:999,mp:999,
   known:heroes[id].skills.slice(0,2),gear:{},ranks:{},
@@ -38,6 +40,7 @@ export function newJourney(name, art){
     ],quests:{},victories:0,records:{},settings:{...settingsDefault}};
   s.party[0].gear.武器='e0-0';
   healAll(s);
+  revealMap(s);
   return s;
 }
 export const personName=(state,h)=>h.id==='hero'?state.name:heroes[h.id].name;
@@ -101,17 +104,69 @@ export function craft(state,recipe){
   give(state,recipe.out);
   return true;
 }
-export function buy(state,id,shop){
-  const map=maps[state.map], price=items[id]?.price;
-  if(!townService(map)||!shopStock(map.tier)[shop]?.includes(id)||state.gold<price)return false;
-  state.gold-=price;
-  give(state,id);
+export function tradeQuote(state,id,method,shop){
+  const item=items[id], map=maps[state.map], owned=state.inventory[id]??0;
+  if(!item?.price||item.type==='重要品'||!townService(map))return {unit:0,max:0};
+  const stock=shopStock(map.tier)[shop];
+  if(method==='buy'&&Array.isArray(stock)&&stock.includes(id)){
+    return {unit:item.price,max:Math.min(Number.MAX_SAFE_INTEGER-owned,Math.floor(state.gold/item.price))};
+  }
+  if(method==='sell'){
+    const unit=Math.floor(item.price/2);
+    const unequipped=owned-equippedCount(state,id);
+    return {unit,max:Math.max(0,Math.min(unequipped,Math.floor((Number.MAX_SAFE_INTEGER-state.gold)/unit)))};
+  }
+  return {unit:0,max:0};
+}
+const validTrade=(n,quote)=>Number.isSafeInteger(n)&&n>0&&n<=quote.max;
+export function buy(state,id,shop,n=1){
+  const quote=tradeQuote(state,id,'buy',shop);
+  if(!validTrade(n,quote))return false;
+  state.gold-=quote.unit*n;
+  give(state,id,n);
   return true;
 }
-export function sell(state,id){
-  if(!townService(maps[state.map])||!items[id]?.price||(state.inventory[id]??0)<=equippedCount(state,id))return false;
-  spend(state,id);
-  state.gold+=Math.floor(items[id].price*.5);
+export function sell(state,id,n=1){
+  const quote=tradeQuote(state,id,'sell');
+  if(!validTrade(n,quote))return false;
+  spend(state,id,n);
+  state.gold+=quote.unit*n;
+  return true;
+}
+export function buyAndEquip(state,id,shop,n,member){
+  if(!state.party.includes(member)||!items[id]?.jobs?.includes(member.id))return false;
+  if(!buy(state,id,shop,n))return false;
+  return equip(state,member,id);
+}
+
+const roleWeights={
+  hero:{hp:.45,mp:.72,atk:1.7,def:1.45,spd:.7},
+  kian:{hp:.62,mp:.33,atk:1.53,def:2.22,spd:.43},
+  neri:{hp:.29,mp:1.52,atk:1.83,def:.95,spd:1.18},
+  towa:{hp:.41,mp:1.75,atk:.7,def:1.35,spd:1.08},
+};
+const takenByOthers=(state,member,id)=>state.party.reduce((n,h)=>n+(h!==member&&Object.values(h.gear).includes(id)?1:0),0);
+const canAssign=(state,member,slot,id)=>slots.includes(slot)&&items[id]?.slot===slot&&items[id].jobs.includes(member.id)&&
+  (state.inventory[id]??0)>takenByOthers(state,member,id);
+export function recommendGear(state,member){
+  const weights=roleWeights[member.id];
+  function score(id){
+    if(!id)return 0;
+    return Object.entries(gearStats(items[id],member.ranks[id]??0)).reduce((n,[key,value])=>n+weights[key]*value,0);
+  }
+  const next={...member.gear};
+  for(const id of Object.keys(state.inventory)){
+    const slot=items[id].slot;
+    if(slot&&canAssign(state,member,slot,id)&&score(id)>score(next[slot]))next[slot]=id;
+  }
+  return next;
+}
+export function equipBatch(state,member,plan){
+  if(!state.party.includes(member)||Object.entries(plan).some(([slot,id])=>!canAssign(state,member,slot,id)))return false;
+  member.gear={...plan};
+  const full=stats(member);
+  member.hp=Math.min(member.hp,full.hp);
+  member.mp=Math.min(member.mp,full.mp);
   return true;
 }
 export function restoreWithItem(state,id,target,afterStatus=()=>{}){
@@ -139,6 +194,8 @@ export function transition(state,to,at){
   resetFormation(state);
   if(map.mode==='town'){state.visited[to]=true;state.lastTown=to;}
   if(map.mode==='dungeon')state.visited[to]=true;
+  revealMap(state);
+  advanceErrands(state);
   return {type:'move',transition:true};
 }
 function recruit(state,tier){
@@ -186,6 +243,7 @@ export function victory(state,battle){
     state.pending=[[regions[tier].seal,`${regions[tier].seal}を取り戻した。`],...afterBoss[tier].map(t=>['',t])];
     if(tier===7)state.pending.push(...epilogue.map(l=>['',l[0]]));
   }
+  advanceErrands(state);
   return report;
 }
 function discuss(state,tier){
@@ -193,6 +251,7 @@ function discuss(state,tier){
   if(state.quests[tier]==='done')return {type:'dialog',lines:[[q.person,q.done]]};
   if(state.quests[tier]==='open'&&spend(state,q.want)){
     state.quests[tier]='done';
+    if(state.tracked===`legacy-${tier}`)delete state.tracked;
     give(state,q.reward);
     state.gold+=30+tier*20;
     state.pending=[[q.person,q.done],['',`${items[q.reward].name}を手に入れた。`]];
@@ -231,6 +290,12 @@ export function interact(state){
       return recruit(state,map.tier)??{type:'none'};
     case 'door':
       return transition(state,e.to);
+    case 'commission':
+      return {type:'commissions'};
+    case 'lead': {
+      const goal=discoverLead(state,e.errand,e.index);
+      return goal?{...note(goal.name,goal.words),changed:true}:{type:'none'};
+    }
     case 'shop':
       return {type:'shop',name:e.id,tier:map.tier};
     case 'chest':
@@ -286,6 +351,7 @@ export function walk(state,dx,dy,random=Math.random){
     const [px,py]=[state.x,state.y];
     const previous=formation(state);
     state.x=tx;state.y=ty;
+    revealMap(state);
     if(warp)resetFormation(state);
     else recordStep(state,px,py,previous);
   };

@@ -19,6 +19,40 @@ const profiles = [
 ];
 const opposing = {'火':'水','水':'土','風':'火','土':'風','光':'闇','闇':'光'};
 const statuses = ['毒','眠り','沈黙','麻痺'];
+const illustration = {
+  "f7-4": "carbuncle",
+  "f6-1": "geodebat",
+  "f8-0": "gelatinouscube",
+  "f7-6": "dryad",
+  "f7-5": "irongolem",
+  "f9-6": "crystalgolem",
+  "f3-5": "acidfin",
+  "f8-1": "skeleton",
+  "f3-4": "jellyfish",
+  "f2-0": "hungrybook",
+  "f8-2": "wanderingledger",
+  "f7-3": "bee",
+  "f2-4": "paperoni",
+  "f9-3": "starmask",
+  "f8-6": "deer",
+  "b9": "magmagolem",
+  "f6-6": "lion",
+  "f8-5": "wraith",
+  "f3-3": "drownedbell",
+  "b8": "voidboss",
+  "f8-3": "lionfish",
+  "f7-1": "shadowpanther",
+  "f7-0": "dragon",
+  "f9-4": "hydra",
+  "f7-2": "fireelemental",
+  "f9-2": "elderdragon",
+  "f9-1": "luna_moth",
+  "b5": "puffcastle",
+  "f9-5": "stonehorn",
+  "b6": "deathknight",
+  "f8-4": "goblinking",
+  "f9-0": "griffin"
+};
 export const monsters = {};
 regions.forEach((r,tier)=>{
   rosters[tier].split(' ').forEach((entry,n)=>{
@@ -26,14 +60,14 @@ regions.forEach((r,tier)=>{
     const p=profiles[n];
     const own=n===6?elements[(elements.indexOf(r.element)+2)%6]:r.element;
     const id=`f${tier}-${n}`;
-    monsters[id]={id,name,art:art==='paperoni'?'onimask':art,tier,element:own,weak:opposing[own],resist:own,
+    monsters[id]={id,name,art:illustration[id]??art,tier,element:own,weak:opposing[own],resist:own,
       hp:Math.round((31+tier*13)*p.hp),atk:10+tier*5+Math.floor(n/2),def:4+tier*2+(p.attack==='shell'?4:0),
       spd:8+tier*2+p.spd,xp:12+tier*7+n,gold:9+tier*4+n,pattern:p.attack,status:statuses[(tier+n)%4],
       drop:`m${tier}`,rare:`r${tier}`,
     };
   });
   const id=`b${tier}`;
-  monsters[id]={id,name:r.boss,art:r.art,tier,element:r.element,weak:opposing[r.element],resist:r.element,
+  monsters[id]={id,name:r.boss,art:illustration[id]??r.art,tier,element:r.element,weak:opposing[r.element],resist:r.element,
     hp:[105,180,280,390,485,580,685,830,980,1180][tier],atk:13+tier*5,def:6+tier*2,
     spd:8+tier*2,xp:105+tier*55,gold:85+tier*68,pattern:'boss',status:statuses[tier%4],
     drop:`b${tier}`,

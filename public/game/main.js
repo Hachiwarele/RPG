@@ -1,3 +1,9 @@
+import {backupSettings} from './backup-ui.js';
+import {transactionPanel,recommendationPanel} from './market-ui.js';
+import {mapWidget,updateMapWidget,expandedMap} from './map-ui.js';
+import {questUI} from './quest-ui.js';
+import {trackedQuest,advanceErrands} from './errands.js';
+import {revealMap} from './exploration.js';
 import {createJournal} from './book.js';
 import {dungeons,dungeonOptions,operateDungeon} from './dungeon.js';
 import {cuePosition} from './battle-art.js';
@@ -5,7 +11,7 @@ import {heroes,skills,regions,quests} from './story.js';
 import {items,recipes,shopStock,gearStats,slots} from './catalog.js';
 import {maps,facingEntity} from './maps.js';
 import {
-  newJourney,stats,personName,learn,equip,upgrade,craft,buy,sell,equippedCount,restoreWithItem,
+  newJourney,stats,personName,learn,equip,upgrade,craft,tradeQuote,equippedCount,restoreWithItem,
   transition,walk,interact,defeat,victory,canTravel,towns,achievements,xpFor,healAll,settingsDefault,
 } from './state.js';
 import {startBattle,targetsFor,usableSkill,autoCommand,livingParty,resolveRound,tryFlee} from './battle.js';
@@ -24,12 +30,12 @@ try{
   const saved=JSON.parse(storage.getItem(preferenceKey));
   if(saved){
     for(const k of ['bgm','sfx'])if(Number.isInteger(saved[k])&&saved[k]>=0&&saved[k]<=100)profile[k]=saved[k];
-    for(const k of ['mute','auto'])if(typeof saved[k]==='boolean')profile[k]=saved[k];
+    for(const k of ['mute','auto','minimap'])if(typeof saved[k]==='boolean')profile[k]=saved[k];
     if([1,2,3].includes(saved.speed))profile.speed=saved.speed;
   }
 }catch{}
 let loaded=loadGame(storage),state=null,battle=null,dialog=null,page=null;
-let locked=false,autoTimer=0,resolution=0;
+let locked=false,autoTimer=0,resolution=0,progressTimer=0;
 const sound=createSound(()=>profile);
 const appearances=['ranger','knight','miko','minstrel'];
 const statNames={hp:'HP',mp:'MP',atk:'攻撃',def:'防御',spd:'素早さ'};
@@ -100,6 +106,7 @@ function panel(title,build,onBack){
 }
 function showTitle(){
   closePanel();dialog=null;state=null;battle=null;
+  clearTimeout(progressTimer);
   ++resolution;locked=false;clearTimeout(autoTimer);
   consoleUI.hidden=true;
   objective.hidden=true;
@@ -125,6 +132,7 @@ function showTitle(){
         }));
       });
     });
+    resume.setAttribute('aria-label','旅をつづける');
     resume.dataset.default='';entries.append(resume);
   }
   const start=button('はじめから',()=>{
@@ -135,11 +143,12 @@ function showTitle(){
       });
     }else createHero();
   });
+  start.setAttribute('aria-label','はじめから');
   if(!loaded.state)start.dataset.default='';
   entries.append(start,button('設定',()=>settings(closePanel)));
   title.append(logo,entries);scene.append(title);
   if(loaded.problem)msg(loaded.problem,true);
-  else msg('Ver. 1.1');
+  else msg('Ver. 1.2');
 }
 function createHero(){
   let art='ranger';
@@ -196,11 +205,15 @@ function showField(){
   const heading=el('div','field-heading');
   const action=button('',confirm,'field-action');
   heading.append(el('div','zone',map.name),action);
-  scene.replaceChildren(heading,ribbon());
+  revealMap(state);
+  const mapControl=mapWidget(el,button,()=>nearby());
+  mapControl.hidden=!profile.minimap;
+  scene.replaceChildren(heading,ribbon(),mapControl);
   updateFieldAction();
+  updateMapWidget(mapControl,state,trackedQuest(state));
   consoleUI.hidden=false;
   objective.hidden=false;
-  objective.textContent=goal();
+  objective.textContent=trackedQuest(state)?.label??goal();
   sound.scene(map.mode==='interior'?'town':map.mode);
   drawFrame(Math.floor(performance.now()/164));
 }
@@ -249,13 +262,24 @@ function applyResult(result){
     if(result.chest)sound.effect('chest');
     showDialog(result.lines??state.pending,!result.lines);
   }else if(result.type==='shop')shop(result.name,result.tier);
+  else if(result.type==='commissions')currentQuestUI().board();
   else if(result.type==='puzzle')puzzlePanel();
   else if(result.type==='battle')beginBattle(result.tier,result.boss);
 }
 function step(dx,dy){
   if(!state||battle||dialog||page)return;
-  applyResult(walk(state,dx,dy));
+  const result=walk(state,dx,dy);
+  if(advanceErrands(state))result.changed=true;
+  applyResult(result);
+  if(battle)return;
+  if(result.type==='move'&&!result.transition){
+    clearTimeout(progressTimer);
+    progressTimer=setTimeout(()=>{if(state&&!battle)persist();},420);
+  }
   updateFieldAction();
+  const tracked=trackedQuest(state);
+  updateMapWidget(scene.querySelector('.map-widget'),state,tracked);
+  objective.textContent=tracked?.label??goal();
 }
 function confirm(){
   if(dialog){advance();return;}
@@ -271,7 +295,7 @@ function cancel(){
   if(battle){ undo();return;}
 }
 function applyAndRedraw(run,again,message='操作できなかった。'){
-  if(run()){persist();showField();again();}
+  if(run()){advanceErrands(state);persist();showField();again();}
   else msg(message,true);
 }
 function openMenu(){
@@ -312,9 +336,11 @@ function training(h){
     });
   },()=>partyList());
 }
+const marketUI=()=>({panel,el,text,list,row,button,finish:applyAndRedraw});
 function equipment(h){
   panel(`${personName(state,h)}の装備`,body=>{
     const l=list(body);
+    l.append(row('おすすめ装備','',()=>recommendationPanel(state,h,marketUI(),()=>equipment(h))));
     for(const slot of slots)l.append(row(slot==='飾り'?'アクセサリー':slot,items[h.gear[slot]]?.name??'空き',()=>equipmentSlot(h,slot)));
   },()=>partyList(true));
 }
@@ -372,6 +398,7 @@ function chart(){
   panel('アウレの地図',body=>{
     const c=el('canvas');
     c.setAttribute('aria-label','大陸全図');
+    list(body).append(row('周辺地図','',()=>nearby(chart)));
     body.append(c);renderWorldChart(c,state);
     const l=list(body,true);
     for(const id of towns.filter(id=>state.visited[id])){
@@ -400,7 +427,7 @@ function puzzlePanel(message=''){
     const choices=list(body,true);
     function act(choice){
       const result=operateDungeon(state,map,choice);
-      if(result.changed)persist();
+      if(result.changed){advanceErrands(state);persist();}
       if(result.solved){
         showField();
         showDialog([[info.title,'仕掛けが動き、奥の扉が開いた。']]);
@@ -410,17 +437,27 @@ function puzzlePanel(message=''){
     choices.append(row('元に戻す','',()=>act('reset')));
   });
 }
-function journal(){
-  panel('依頼と称号',body=>{
-    text(body,`灯火の旅　${Math.min(8,state.chapter)} / 8　　後日譚　${Math.max(0,state.chapter-8)} / 2`);
-    text(body,`宝箱 ${state.records.chests??0}　隠し通路 ${state.records.secrets??0}　勝利 ${state.victories}`,'hint');
-    for(const [raw,status] of Object.entries(state.quests)){
-      const id=Number(raw),q=quests[id];
-      const record=el('div','record',`${q.name}　${status==='done'?'達成':'受注中'} · ${regions[id].town}`);
-      record.append(el('p','hint',status==='done'?q.done:q.open));body.append(record);
-    }
-    for(const [name,earned] of achievements)body.append(el('div','record',earned(state)?`◆ ${name}`:`◇ ${name}`));
-  },menu);
+function nearby(back=closePanel){
+  const target=trackedQuest(state);
+  expandedMap(state,target,target?.label??goal(),{panel,el,list,row,text,back,toggle:()=>{
+    profile.minimap=!profile.minimap;
+    saveProfile();
+    showField();
+  }});
+}
+function currentQuestUI(){
+  return questUI(state,{panel,el,row,list,text,button,save:persist,refresh:showField,dialog:showDialog,back:menu,achievements});
+}
+function journal(){currentQuestUI().journal();}
+function saveData(back){
+  backupSettings({panel,el,row,list,text,storage,current:()=>state??loaded.state,restored:record=>{
+    clearTimeout(progressTimer);
+    loaded=record;
+    profile={...record.state.settings};
+    showTitle();
+    saveProfile();
+    msg('旅の記録を復元しました。');
+  }},back);
 }
 function settings(back){
   panel('設定',body=>{
@@ -433,7 +470,13 @@ function settings(back){
     const l=list(body);
     l.append(row('消音',profile.mute?'オン':'オフ',()=>{profile.mute=!profile.mute;saveProfile();settings(back);}),
       row('戦闘速度',`${profile.speed}×`,()=>{profile.speed=profile.speed%3+1;saveProfile();settings(back);}),
-      row('オート戦闘',profile.auto?'オン':'オフ',()=>{profile.auto=!profile.auto;saveProfile();settings(back);}));
+      row('オート戦闘',profile.auto?'オン':'オフ',()=>{profile.auto=!profile.auto;saveProfile();settings(back);}),
+      row('ミニマップ',profile.minimap?'表示':'非表示',()=>{
+        profile.minimap=!profile.minimap;saveProfile();
+        if(state)showField();
+        settings(back);
+      }),
+      row('セーブデータ','',()=>saveData(()=>settings(back))));
     text(body,'移動　矢印キー / WASD　　決定　Z / Enter　　戻る　X　　メニュー　Esc','hint');
   },back);
 }
@@ -456,15 +499,12 @@ function shop(name,tier,tab='main'){
     if(tab==='main'){
       l.append(row('買う','',()=>go('buy')),row('売る','',()=>go('sell')));return;
     }
-    const stock=tab==='buy'?shopStock(tier)[name]:Object.keys(state.inventory).filter(id=>items[id].price>0&&state.inventory[id]>equippedCount(state,id));
+    const stock=tab==='buy'?shopStock(tier)[name]:Object.keys(state.inventory).filter(id=>tradeQuote(state,id,'sell').max>0);
     if(!stock.length)text(body,'売れる品はありません。','hint');
     for(const id of stock){
-      const item=items[id],price=tab==='buy'?item.price:Math.floor(item.price/2);
-      l.append(row(item.name,`${price} G`,()=>panel(item.name,b=>{
-        text(b,item.description);
-        if(item.stats)text(b,Object.entries(item.stats).map(([k,v])=>`${statNames[k]} ${v}`).join('　'),'hint');
-        list(b).append(row(tab==='buy'?'買う':'売る',`${price} G`,()=>applyAndRedraw(()=>tab==='buy'?buy(state,id,name):sell(state,id),()=>go(tab)),tab==='buy'&&state.gold<price));
-      },()=>go(tab))));
+      const quote=tradeQuote(state,id,tab,name);
+      const quantity=state.inventory[id]??0;
+      l.append(row(items[id].name,`${quote.unit} G · 所持 ${quantity}`,()=>transactionPanel(state,marketUI(),{id,shop:name,method:tab,back:()=>go(tab)})));
     }
   },tab==='main'?closePanel:()=>go('main'));
 }

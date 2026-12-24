@@ -3,7 +3,7 @@ const trails=new WeakMap();
 const adjacent=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1;
 const time=()=>globalThis.performance?.now()??Date.now();
 export function resetFormation(state){
-  trails.set(state,{map:state.map,steps:[],at:0,previous:[],slide:null});
+  trails.set(state,{map:state.map,steps:[],length:1,at:0,previous:[],slide:null});
 }
 export function recordStep(state,fromX,fromY,previous){
   let trail=trails.get(state);
@@ -16,6 +16,7 @@ export function recordStep(state,fromX,fromY,previous){
   if(!adjacent(from,next)){resetFormation(state);return;}
   trail.previous=previous.some(p=>p.x===next.x&&p.y===next.y)?[]:previous;
   trail.slide=null;
+  trail.length=Math.min(state.party.length,trail.length+1);
   trail.steps.unshift(from);
   trail.steps.length=Math.min(24,trail.steps.length);
   trail.at=time();
@@ -25,12 +26,27 @@ export function formation(state){
   const head={member:state.party[0],x:state.x,y:state.y,face:state.face};
   const result=[head];
   if(!trail||trail.map!==state.map)return result;
-  for(const point of trail.steps){
-    if(result.length===state.party.length)break;
-    if(result.some(p=>p.x===point.x&&p.y===point.y))continue;
-    const previous=result.at(-1);
-    if(!adjacent(point,previous))continue;
-    result.push({...point,member:state.party[result.length],face:[previous.x-point.x,previous.y-point.y]});
+  const recent=[...new Map(trail.steps.slice().reverse().map(p=>[p.x+','+p.y,p])).values()].reverse();
+  // Prefer a full line on already traversed tiles. A dead end stacks the tail
+  // on the final reached tile until there is space to spread out again.
+  function trace(line){
+    if(line.length>=trail.length)return line;
+    let best=line;
+    for(const point of recent){
+      if(!adjacent(point,line.at(-1))||line.some(p=>p.x===point.x&&p.y===point.y))continue;
+      const attempt=trace([...line,point]);
+      if(attempt.length>best.length)best=attempt;
+      if(best.length===trail.length)break;
+    }
+    return best;
+  }
+  const line=trace([head]);
+  for(let i=1;i<trail.length;i++){
+    const point=line[Math.min(i,line.length-1)];
+    const front=line[Math.min(i-1,line.length-1)];
+    const stacked=i>=line.length;
+    const face=stacked?result.at(-1).face:[front.x-point.x,front.y-point.y];
+    result.push({...point,member:state.party[i],face,stacked:stacked?i-line.length+1:0});
   }
   return result;
 }

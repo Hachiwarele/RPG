@@ -428,3 +428,52 @@ button, h1, h2, p { margin: 0; }
 }
 
 .charge-warning { padding-inline: 4px; color: #ffc985; font-size: 11px; }
+
+.map-widget {
+  position: absolute; z-index: 1; top: 44px; right: 8px;
+  display: flex; align-items: center; justify-content: center;
+  min-width: 50px; min-height: 44px; padding: 3px;
+  background: #15212dee; border: 1px solid #866d50;
+  box-shadow: 0 2px #141b25;
+}
+.map-widget canvas { display: block; max-width: 76px; max-height: 60px; image-rendering: pixelated; }
+.mini-compass {
+  position: absolute; right: -1px; bottom: -5px;
+  display: grid; place-items: center; width: 16px; height: 16px;
+  border: 1px solid #a98559; background: #312a32; color: #f6d489;
+  font-size: 9px; line-height: 1;
+}
+.panel-body .expanded-map { border: 1px solid #876f56; margin-block: 6px; }
+.map-caption { color: #e4c78e; }
+.map-target { display: flex; align-items: center; gap: 8px; padding: 6px 2px; }
+.map-target > span:first-child { color: #f6d489; margin-inline: 3px; }
+.map-legend,.market-totals,.stat-compare { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; margin: 6px 0; }
+.map-legend dt,.market-totals dt,.stat-compare dt { color: #dcc392; }
+.map-legend dt::before { content: "◆"; color: #9de0c0; margin-right: 4px; }
+.map-legend dt[data-kind="chest"]::before { color: #e4a476; }
+.map-legend dt[data-kind="store"]::before,.map-legend dt[data-kind="task"]::before { color: #f4d090; }
+.map-legend dt[data-kind="switch"]::before { color: #a9bce4; }
+.map-legend dd,.market-totals dd,.stat-compare dd { margin: 0; overflow-wrap: anywhere; }
+.quest-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 6px; }
+.quest-tab,.quantity-button {
+  min-height: 38px; padding: 3px 8px;
+  background: #27343f; color: #eaddc1; border: 1px solid #61717a;
+}
+.quest-tab[aria-pressed="true"] { color: #ffdb98; border-color: #a98654; background: #36343d; }
+.quest-source { color: #e5c68d; }
+.quantity-bar { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
+.quantity-button { min-width: 42px; font-size: 16px; }
+.quantity-bar input,.market-member,.backup-picker {
+  min-width: 0; width: min(100%, 150px); min-height: 38px;
+  background: #101a24; color: #f4e5c7; border: 1px solid #8c7759;
+  padding: 5px 8px; font: 16px var(--s);
+}
+.backup-picker { width: 100%; }
+.market-compare-title { font-size: 14px; margin: 10px 0 5px; color: #e5c68d; }
+.stat-compare dd small { margin-left: 8px; }
+.stat-compare .raise { color: #c4dda9; }
+.stat-compare .lower { color: #efa49a; }
+@media (max-width: 365px) {
+  .map-widget canvas { max-width: 57px; max-height: 45px; }
+  .quest-tab { padding-inline: 5px; }
+}

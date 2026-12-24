@@ -91,6 +91,18 @@ function object(c,e,state,x,y,frame,region){
       rect(c,'#524858',x+11,y+4,3,12);
       rect(c,frame%2?'#ecbc79':'#d4a166',x+10,y+4,5,4);
       break;
+    case 'commission':
+      rect(c,'#53403b',x+4,y+5,16,12);
+      rect(c,'#bd926a',x+5,y+6,14,9);
+      rect(c,'#efce9d',x+8,y+7,8,6);
+      rect(c,'#7c5d52',x+7,y+16,2,6);
+      rect(c,'#7c5d52',x+15,y+16,2,6);
+      break;
+    case 'lead':
+      rect(c,'#96785f',x+6,y+14,12,6);
+      rect(c,'#e8cd9e',x+7,y+11,10,6);
+      rect(c,'#f4dda4',x+11,y+8,2,4);
+      break;
     case 'chest':
       rect(c,'#2a2629',x+4,y+8,16,13);rect(c,'#aa704e',x+5,y+9,14,10);
       rect(c,state.flags[e.id]?'#463936':'#d6a061',x+6,y+9,12,state.flags[e.id]?5:3);
@@ -190,7 +202,8 @@ export function renderField(c,state,frame,now=performance.now()){
     if(i&&(sailing||cell(map,actor.x,actor.y)==='~'))continue;
     points.push({y:actor.y+.2,draw:()=>{
       const [ax,ay]=characterPosition(state,actor,progress);
-      const x=Math.round((ax-viewLeft)*TILE+12),y=Math.round((ay-top)*TILE+23);
+      const offset=actor.stacked??0;
+      const x=Math.round((ax-viewLeft)*TILE+12)+(offset%2?5:-4)*Number(offset>0),y=Math.round((ay-top)*TILE+23)-offset*4;
       const stepping=progress<1;
       const bounce=stepping?Math.floor(Math.sin(progress*Math.PI)*3):0;
       c.globalAlpha=.42;rect(c,'#181f26',x-8,y-1,17,3);c.globalAlpha=1;

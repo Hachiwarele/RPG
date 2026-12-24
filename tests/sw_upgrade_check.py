@@ -1,4 +1,4 @@
-"""Check the previous public worker and Ver. 1.1 in one browser profile."""
+"""Check the previous public worker and Ver. 1.2 in one browser profile."""
 import io
 import os
 from functools import partial
@@ -12,7 +12,7 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
-PREVIOUS='f699862'
+PREVIOUS='a700ba8'
 CHROMIUM=os.environ.get('FLAME_CHROMIUM','/usr/bin/chromium')
 
 class Handler(SimpleHTTPRequestHandler):
@@ -38,14 +38,14 @@ with TemporaryDirectory(prefix='.flame-sw-',dir=ROOT) as directory:
             old_page=context.new_page()
             old_page.goto(url)
             old_page.wait_for_function('navigator.serviceWorker.controller !== null',timeout=20000)
-            assert old_page.locator('#save-indicator').text_content()==''
+            assert old_page.locator('#save-indicator').text_content()=='Ver. 1.1'
             old_page.evaluate("(data) => localStorage.setItem('legacy-of-the-flame.save',data)",
                               (ROOT/'tests/fixtures/save-pre-1.1.json').read_text())
             server.release=ROOT/'public'
             old_page.evaluate('navigator.serviceWorker.getRegistration().then(r=>r.update())')
             old_page.wait_for_function('async () => !!(await navigator.serviceWorker.getRegistration()).waiting',timeout=25000)
             old_page.reload()
-            assert old_page.locator('#save-indicator').text_content()==''
+            assert old_page.locator('#save-indicator').text_content()=='Ver. 1.1'
             old_page.close()
             # An uncontrolled blank page leaves the worker no in-scope clients
             # while the browser completes old-client teardown and activation.
@@ -54,7 +54,7 @@ with TemporaryDirectory(prefix='.flame-sw-',dir=ROOT) as directory:
                 new_page.wait_for_timeout(450)
                 new_page.goto(url)
                 new_page.get_by_role('button',name='旅をつづける').wait_for()
-                if new_page.locator('#save-indicator').text_content()=='Ver. 1.1':
+                if new_page.locator('#save-indicator').text_content()=='Ver. 1.2':
                     break
                 new_page.close()
             else:
