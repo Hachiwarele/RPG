@@ -1,3 +1,4 @@
+import {dungeons,gateOpen,operateDungeon,puzzleState} from '../public/game/dungeon.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newJourney,transition,interact,victory,defeat,stats,equip,learn,craft,upgrade,buy,sell,canTravel,healAll,awardXp,give,achievements,walk} from '../public/game/state.js';
@@ -48,13 +49,43 @@ function automate(battle,limit=100){
   return battle.outcome;
 }
 function object(state,kind){return maps[state.map].entities.find(e=>e.kind===kind);}
+function goTo(state,x,y){
+  const steps=path(state,[state.x,state.y],(tx,ty)=>tx===x&&ty===y);
+  assert.ok(steps,`No path in ${state.map} to ${x},${y}`);
+  for(const [dx,dy] of steps){state.x+=dx;state.y+=dy;}
+}
 function unlockFloor(state){
-  const gate=object(state,'gate');
-  if(gate&&!state.flags[gate.id]){
+  const map=maps[state.map], gate=object(state,'gate');
+  if(!gate||gateOpen(state,map,gate.id))return;
+  const puzzle=dungeons[map.id];
+  if(!puzzle){
     const switcher=object(state,'lever')??object(state,'lore');
     assert.equal(approach(state,switcher).type,'dialog');
-    assert.ok(state.flags[gate.id]);
+  }else{
+    assert.equal(approach(state,object(state,'puzzle')).type,'puzzle');
+    const commands={
+      'd1-0':['forward','confirm'],'d2-1':[1,2,0],'d3-0':['wait','rope'],'d4-0':['forward','forward'],
+      'd6-0':[1,0,0],'d7-1':[2,1,0],'d9-0':['left','right','right'],
+    }[map.id];
+    if(commands)for(const command of commands)assert.ok(operateDungeon(state,map,command).changed);
+    if(map.id==='d0-1'){
+      goTo(state,1,8);
+      assert.notEqual(walk(state,1,0).type,'blocked');
+      walk(state,1,0);
+    }
+    if(map.id==='d5-0'){
+      goTo(state,2,7);
+      walk(state,1,0);
+      assert.deepEqual([state.x,state.y],[6,7]);
+    }
+    if(map.id==='d8-0'){
+      goTo(state,2,7);walk(state,0,-1);
+      assert.deepEqual([state.x,state.y],[8,7]);
+      goTo(state,5,7);walk(state,0,-1);
+      assert.deepEqual([state.x,state.y],[12,7]);
+    }
   }
+  assert.ok(state.flags[gate.id],map.id);
 }
 
 test('catalog contains distinct encounters, usable gear and 30 class skills',()=>{

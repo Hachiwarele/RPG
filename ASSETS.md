@@ -85,3 +85,9 @@
 ## 日本語フォント
 
 [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) の Noto Sans CJK JP Regular 2.004 と Noto Serif CJK JP Bold 2.003 を使用。ゲーム内の文字に絞って WOFF2 に変換し、配布用のフォント名を Flame Japanese Sans と Flame Japanese Serif に変更した。[SIL Open Font License 1.1 と著作権表示](public/assets/fonts/OFL.txt) を同梱。
+
+## Ver.1.1 の追加描画
+
+- `public/game/terrain-art.js` の地形、建物、家具、ランドマークと、`render.js` の街道施設・地形の仕掛けはプロジェクト独自のドット絵。隣のタイルに合わせて岸や道を描き、静止部分のみ描画バッファに保存する。
+- `public/game/battle-art.js` の属性・撃破エフェクト、`public/game/book.js` の道具アイコンはプロジェクト独自。外部の画像読み込みや新しい音源は使用していない。
+- 仲間、店員、魔物のアニメーションには、指定コミットから変換済みの Pixel Grove の PNG を使用。BGM と効果音は既存ファイルを使用する。

@@ -12,7 +12,7 @@ export function startBattle(state,tier,boss=false,random=Math.random){
   const ids=boss?[`b${tier}`]:f[Math.floor(random()*f.length)].map(n=>`f${tier}-${n}`);
   const enemies=ids.map((id,i)=>({...monsters[id],maxHp:monsters[id].hp,index:i,statuses:{}}));
   for(const e of enemies)state.seen[e.id]??=0;
-  return {state,tier,boss,random,enemies,party:state.party.map((h,index)=>({h,index,statuses:{},side:'party'})),round:1,commands:[],log:[],outcome:null};
+  return {state,tier,boss,random,enemies,party:state.party.map((h,index)=>({h,index,statuses:{},side:'party'})),round:1,commands:[],log:[],events:[],outcome:null};
 }
 export const livingParty=b=>b.party.filter(p=>p.h.hp>0);
 const name=(b,unit)=>unit.side?personName(b.state,unit.h):unit.name;
@@ -99,10 +99,15 @@ export function autoCommand(b,unit,queued=[]){
   return best.action;
 }
 function inscribe(b,value){b.log.push(value);}
+function cue(b,unit,kind,details={}){
+  b.events.push({line:b.log.length,side:unit.side??'enemy',index:unit.index,kind,hp:hpOf(unit),...details});
+}
+const statusKind=status=>['猛攻','加護','庇護'].includes(status)?'buff':'debuff';
 function applyStatus(b,target,status,duration=3){
   if(!status)return;
   target.statuses[status]=duration;
   inscribe(b,`${name(b,target)}に${status}。`);
+  cue(b,target,statusKind(status),{status});
 }
 function cast(b,unit,target,move){
   if(move.type==='guard')return;
@@ -111,16 +116,19 @@ function cast(b,unit,target,move){
     const actual=Math.min(maxOf(target)-hpOf(target),power);
     modHp(target,actual);
     inscribe(b,`${name(b,target)}のHPが ${actual} 回復。`);
+    cue(b,target,'heal',{amount:actual});
     return;
   }
   if(move.type==='revive'){
     modHp(target,Math.ceil(maxOf(target)*move.power/100));
     inscribe(b,`${name(b,target)}が立ち上がった。`);
+    cue(b,target,'heal',{amount:hpOf(target)});
     return;
   }
   if(move.type==='cure'){
     ailments.forEach(status=>delete target.statuses[status]);
     inscribe(b,`${name(b,target)}の状態異常が消えた。`);
+    cue(b,target,'buff');
     return;
   }
   if(move.type==='buff'){applyStatus(b,target,move.status,4);return;}
@@ -130,13 +138,14 @@ function cast(b,unit,target,move){
     return;
   }
   const miss=move.type==='hit'?(target.pattern==='quick'?.13:.055):.025;
-  if(b.random()<miss){inscribe(b,`${name(b,target)}がかわした。`);return;}
+  if(b.random()<miss){inscribe(b,`${name(b,target)}がかわした。`);cue(b,target,'miss');return;}
   const crit=move.type==='hit'&&b.random()<.085;
   const scale=(target.statuses.防御?.48:1)*(target.statuses.加護?.73:1)*(crit?1.55:1);
   const damage=Math.max(1,Math.round(estimate(unit,target,move)*scale*(.91+b.random()*.18)));
   modHp(target,-damage);
   const affinity=elemental(target,move);
   inscribe(b,`${name(b,target)}に ${damage} ダメージ${crit?'！ 会心':affinity>1?'！ 弱点':affinity<1?'（耐性）':''}。`);
+  cue(b,target,'hit',{element:move.element,amount:damage,critical:crit,affinity,powerful:move.powerful});
   if(target.statuses.眠り&&b.random()<.55)delete target.statuses.眠り;
   if(hpOf(target)>0&&move.status&&b.random()<(move.status==='脆弱'?.9:target.pattern==='boss'?.3:.58)){
     applyStatus(b,target,move.status);
@@ -159,21 +168,25 @@ function foeMove(b,foe){
   if(foe.pattern==='boss'&&phase%4===2){
     foe.statuses.溜め=2;
     inscribe(b,`${foe.name}は力を溜めている……。`);
+    cue(b,foe,'charge');
     return;
   }
   let move=plain;
   if(foe.pattern==='boss'&&foe.statuses.溜め){
     delete foe.statuses.溜め;
     move={type:'magic',name:['木枯らし','濁流','白紙の波','底潮','赤砂の陽','凍る夜','送り鐘','灰からの夜','名前のない波','星辰の落下'][foe.tier],
-      power:7+Math.floor(foe.tier*1.8),element:foe.element,all:true};
+      power:7+Math.floor(foe.tier*1.8),element:foe.element,all:true,powerful:true};
   }else if(foe.pattern==='boss'){
     const trick=bossTricks[foe.tier];
     const ripe=phase%trick.cycle===trick.at&&(!trick.threshold||foe.hp/foe.maxHp<trick.threshold)&&(!trick.once||!foe.trickUsed);
     if(ripe&&(trick.type==='buff'||trick.type==='heal')&&(!foe.statuses.沈黙||trick.type==='buff')){
       foe.trickUsed=true;
       inscribe(b,`${foe.name}の${trick.name}。`);
-      if(trick.type==='heal')modHp(foe,Math.floor(foe.maxHp*.16));
-      else applyStatus(b,foe,trick.status,3);
+      if(trick.type==='heal'){
+        const before=foe.hp;
+        modHp(foe,Math.floor(foe.maxHp*.16));
+        cue(b,foe,'heal',{amount:foe.hp-before});
+      }else applyStatus(b,foe,trick.status,3);
       return;
     }
     if(ripe&&trick.type!=='buff'&&trick.type!=='heal')move={power:0,...trick};
@@ -197,8 +210,10 @@ function allyMove(b,unit,command){
   const target=destination.find(t=>t.index===command.target)??destination[0];
   if(command.type==='item'){
     if(!target)return;
+    const before=hpOf(target);
     if(restoreWithItem(b.state,command.id,target.h,()=>ailments.forEach(s=>delete target.statuses[s]))){
       inscribe(b,`${name(b,unit)}は${items[command.id].name}を使った。`);
+      cue(b,target,hpOf(target)>before?'heal':'buff',{amount:hpOf(target)-before});
     }else inscribe(b,`${items[command.id].name}を使えなかった。`);
     return;
   }
@@ -218,11 +233,13 @@ function setOutcome(b){
 export function resolveRound(b,commands){
   if(b.outcome)return b.outcome;
   b.log=[];
+  b.events=[];
   const queue=[...livingParty(b),...alive(b.enemies)].map(unit=>({unit,speed:powerOf(unit).spd+b.random()*3})).sort((a,c)=>c.speed-a.speed);
   for(const p of livingParty(b)){
     if(commands[p.index]?.type==='guard'&&!p.statuses.眠り&&!p.statuses.麻痺){
       p.statuses.防御=1;
       inscribe(b,`${name(b,p)}は身を守る。`);
+      cue(b,p,'guard');
     }
   }
   for(const {unit} of queue){
@@ -243,6 +260,7 @@ export function resolveRound(b,commands){
       const poison=Math.max(1,Math.floor(maxOf(unit)*(unit.pattern==='boss'?.035:.075)));
       modHp(unit,-poison);
       inscribe(b,`${name(b,unit)}に毒ダメージ ${poison}。`);
+      cue(b,unit,'hit',{amount:poison,element:'闇'});
     }
     for(const key of Object.keys(unit.statuses)){
       if(--unit.statuses[key]<=0)delete unit.statuses[key];
@@ -256,8 +274,11 @@ export function tryFlee(b){
   if(b.boss||b.outcome)return false;
   const party=livingParty(b), foe=alive(b.enemies);
   const diff=Math.max(...party.map(p=>stats(p.h).spd))-Math.max(...foe.map(e=>e.spd));
-  if(b.random()<clamp(.62+diff*.022,.35,.87)){b.outcome='fled';return true;}
+  if(b.random()<clamp(.62+diff*.022,.35,.87)){
+    b.log=['逃げ道を見つけた。'];b.events=[];b.outcome='fled';return true;
+  }
   resolveRound(b,[]);
   b.log.unshift('逃げ道を塞がれた。');
+  b.events.forEach(event=>event.line++);
   return false;
 }

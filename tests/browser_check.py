@@ -1,5 +1,6 @@
 """Optional Chromium smoke test using Python Playwright and a running HTTP preview."""
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
@@ -70,9 +71,16 @@ with sync_playwright() as p:
             for key in ['ArrowLeft']*4+['ArrowUp']*2:
                 page.keyboard.press(key)
             page.get_by_role('button',name='鍛冶屋',exact=True).click()
+            page.locator('.zone').get_by_text('鍛冶屋',exact=True).wait_for()
+            for key in ['ArrowUp']*2:
+                page.keyboard.press(key)
+            page.get_by_role('button',name='鍛冶職人',exact=True).click()
             check_font(page,cdp,'.panel-head h2','Flame Japanese Serif')
             shot(page,'forge-390')
             page.get_by_role('button',name='閉じる').click()
+            for key in ['ArrowDown']*3:
+                page.keyboard.press(key)
+            page.locator('.zone').get_by_text('ヨスガ村',exact=True).wait_for()
             for key in ['ArrowDown']*2+['ArrowRight']*4:
                 page.keyboard.press(key)
         if width<500:
@@ -111,6 +119,41 @@ with sync_playwright() as p:
             page.get_by_role('button',name='速度 2×').click()
             page.get_by_role('button',name='オート',exact=True).click()
             page.get_by_text('勝利',exact=True).wait_for(timeout=20000)
+            page.get_by_role('button',name='旅を続ける').click()
+            page.get_by_role('button',name='メニュー',exact=True).click()
+            page.get_by_role('button',name='図鑑',exact=True).click()
+            page.get_by_role('button',name=re.compile('魔物図鑑')).click()
+            shot(page,'monster-book-390')
+            page.get_by_role('combobox',name='記録の状態').select_option('defeated')
+            known=page.locator('.folio-entry:not([disabled])').first
+            name=known.locator('.entry-name').text_content()
+            page.get_by_role('searchbox',name='名前で検索').fill(name)
+            assert page.locator('.folio-entry:not([disabled])').count()==1
+            known.click()
+            page.locator('.folio-fact').get_by_text('ドロップ',exact=True).wait_for()
+            shot(page,'monster-page-390')
+            page.get_by_role('button',name='閉じる').click()
+            page.get_by_role('button',name='閉じる').click()
+            page.get_by_role('button',name=re.compile('武器・防具・道具図鑑')).click()
+            page.get_by_role('combobox',name='種類').select_option('消耗品')
+            page.locator('.folio-entry').get_by_text('薬草',exact=True).click()
+            page.locator('.folio-fact').get_by_text('購入',exact=True).wait_for()
+            shot(page,'item-page-390')
+            for _ in range(3):
+                page.get_by_role('button',name='閉じる').click()
+            page.get_by_role('button',name='タイトルに戻る').click()
+            save=(Path(__file__).parent/'fixtures'/'save-pre-1.1.json').read_text()
+            page.evaluate("(data) => localStorage.setItem('legacy-of-the-flame.save', data)",save)
+            page.reload(wait_until='load')
+            page.get_by_role('button',name='旅をつづける').click()
+            page.get_by_role('button',name='記録を開く').click()
+            page.locator('.zone').get_by_text('墓標の砂洲',exact=True).wait_for()
+            for _ in range(4):
+                page.keyboard.press('ArrowRight')
+            assert page.locator('.member').count()==4
+            check_fit(page)
+            page.wait_for_timeout(270)
+            shot(page,'four-travelers-390')
         assert not errors,errors
         context.close()
     browser.close()

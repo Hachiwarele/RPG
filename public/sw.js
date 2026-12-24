@@ -5,7 +5,11 @@ const prefix='legacy-flame:'+scope+':';
 const version=prefix+self.FLAME_CACHE.version;
 const INDEX=new URL('index.html',scope).href;
 self.addEventListener('install',event=>{
-  const assets=self.FLAME_CACHE.assets.map(path=>new Request(new URL(path,scope),{cache:'reload'}));
+  const assets=self.FLAME_CACHE.assets.map(({path,integrity})=>{
+    const url=new URL(path,scope);
+    url.searchParams.set('build',self.FLAME_CACHE.version);
+    return new Request(url,{cache:'reload',integrity});
+  });
   event.waitUntil(caches.open(version).then(cache=>cache.addAll(assets)));
 });
 self.addEventListener('activate',event=>{
@@ -29,7 +33,7 @@ self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||!event.request.url.startsWith(scope))return;
   event.respondWith((async()=>{
     const cache=await caches.open(version);
-    const match=await cache.match(event.request.mode==='navigate'?INDEX:event.request);
+    const match=await cache.match(event.request.mode==='navigate'?INDEX:event.request,{ignoreSearch:true});
     if(match){
       const range=event.request.headers.get('Range');
       return range?rangeResponse(match,range):match;

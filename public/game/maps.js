@@ -1,3 +1,4 @@
+import {dungeons,gateOpen,stoneAt,puzzleState} from './dungeon.js';
 import {regions,fieldNotes,quests,recruits} from './story.js';
 
 export const worldLocations = [
@@ -55,7 +56,38 @@ const townPlans=[
   {size:[18,13],doors:[[3,3],[8,3],[13,3],[3,8],[13,8]],square:[9,7],water:[[1,8],[1,9]],start:[8,11]},
   {size:[20,14],doors:[[3,4],[8,4],[15,4],[5,9],[14,9]],square:[10,7],water:[[2,7],[2,8],[17,7],[17,8]],start:[10,12]},
 ];
-const service=['武器屋','防具屋','道具屋','宿屋','鍛冶屋'];
+export const services=['武器屋','防具屋','道具屋','宿屋','鍛冶屋'];
+const signs=['sword','shield','bottle','bed','anvil'];
+const shopStyles=[
+  {size:[12,9],shelf:[2,3,4,7,8,9],goods:'rack'},
+  {size:[12,9],shelf:[2,3,4,7,8,9],goods:'armor'},
+  {size:[13,9],shelf:[2,3,4,5,8,9,10],goods:'bottles'},
+  {size:[14,10],shelf:[2,4,9,11],goods:'bed'},
+  {size:[13,9],shelf:[2,3,8,9,10],goods:'forge'},
+];
+const townLandmarks=[
+  ['flower',7,5,'well',11,8],['flag',5,7,'barrel',15,6],['stall',7,6,'lamp',13,8],['crate',11,8,'flag',16,7],
+  ['awning',7,6,'urn',12,9],['pine',5,7,'fire',12,7],['lamp',7,7,'flag',11,7],['fountain',11,6,'arch',9,2],
+];
+function addShop(tier,biome,i,doorX,doorY){
+  const id=`s${tier}-${i}`, [w,h]=shopStyles[i].size;
+  const tiles=grid(w,h,(x,y)=>x===0||x===w-1||y===0||y===h-1?'#':y===1?'h':'.');
+  const mid=Math.floor(w/2);
+  tiles[h-1][mid]='.';
+  const entities=[marker('exit',mid,h-1,{name:'外へ出る',to:`t${tier}`,at:[doorX,doorY+1]})];
+  for(const x of shopStyles[i].shelf){
+    tiles[2][x]='k';
+    entities.push(marker('decor',x,2,{prop:shopStyles[i].goods}));
+  }
+  for(const x of [mid-1,mid+1]){
+    tiles[4][x]='k';
+    entities.push(marker('decor',x,4,{prop:'counter'}));
+  }
+  entities.push(marker('shop',mid,4,{id:services[i],name:['武器屋の店員','防具屋の店員','道具屋の店員','宿屋の主人','鍛冶職人'][i],
+    art:['knight','smith','alchemist','minstrel','smith'][i],sign:signs[i]}));
+  add(id,services[i],biome,'interior',tiles,[mid,h-2],entities,tier);
+  return id;
+}
 townPlans.forEach((plan,tier)=>{
   const r=regions[tier], [tw,th]=plan.size;
   const base=({'desert':'s','snow':'i','citadel':'r','ruins':'r'})[r.biome]??'g';
@@ -66,7 +98,7 @@ townPlans.forEach((plan,tier)=>{
     for(let dx=-1;dx<=1;dx++)for(let dy=-2;dy<0;dy++)tiles[y+dy][x+dx]=dy===-2?'R':'h';
     tiles[y][x]='.';
     tiles[y+1][x]='.';
-    entities.push(marker('shop',x,y,{id:service[i],name:service[i],sign:['sword','shield','bottle','bed','anvil'][i]}));
+    entities.push(marker('door',x,y,{name:services[i],sign:signs[i],to:addShop(tier,r.biome,i,x,y)}));
   });
   entities.push(marker('npc',plan.square[0]+2,plan.square[1],{
     name:fieldNotes[tier][0],lines:[[fieldNotes[tier][0],fieldNotes[tier][1]]],art:tier===4?'smith':'woodcutter',
@@ -79,7 +111,14 @@ townPlans.forEach((plan,tier)=>{
   const [sx,sy]=plan.start;
   tiles[sy+1][sx]='.';
   entities.push(marker('exit',sx,sy+1,{name:'街道へ',to:'world',at:worldLocations[tier][0]}));
+  const [prop,x,y,extra,ex,ey]=townLandmarks[tier];
+  for(const [asset,px,py] of [[prop,x,y],[extra,ex,ey]]){
+    if(!entities.some(e=>e.x===px&&e.y===py)&&!['~','R','h','T'].includes(tiles[py][px])){
+      entities.push(marker('decor',px,py,{prop:asset}));
+    }
+  }
   add(`t${tier}`,r.town,r.biome,'town',tiles,plan.start,entities,tier);
+  maps[`t${tier}`].buildings=plan.doors;
 });
 
 // Entry, switches, inscriptions, routes and treasure are laid out per floor.
@@ -213,8 +252,19 @@ for(let tier=0;tier<regions.length;tier++){
       return '#~'.includes(c)?c:'.';
     }));
     if(!entities.some(e=>e.kind==='lever'))entities.find(e=>e.kind==='lore').secretSwitch=entities.some(e=>e.kind==='gate')?`gate-${id}`:null;
+    if(dungeons[id]){
+      const mechanism=entities.find(e=>e.kind==='lever')??entities.find(e=>e.kind==='lore');
+      mechanism.kind='puzzle';
+      mechanism.name=dungeons[id].title;
+      const lore=entities.find(e=>e.kind==='lore');
+      if(lore)lore.text=dungeons[id].hint+' 壁のすすが途切れる場所には、横道が残っている。';
+    }
     add(id,dungeonNames[tier][floor],r.biome,'dungeon',tiles,spawn,entities,tier);
   }
+}
+
+for(const [x,y,prop] of [[7,18,'flower'],[11,15,'well'],[17,17,'flag'],[21,20,'crate'],[32,21,'urn'],[39,13,'pine'],[43,18,'lamp'],[47,8,'arch']]){
+  if(!['~','^','T'].includes(world[y][x]))maps.world.entities.push(marker('decor',x,y,{prop}));
 }
 
 maps.world.entities.push(marker('lore',49,20,{
@@ -238,8 +288,14 @@ for(const [id,cells] of Object.entries(changedTerrain)){
 export function cell(map,x,y){return map.grid[y]?.[x]??'#';}
 export function terrain(state,map,x,y){
   const tile=cell(map,x,y);
-  if(tile==='f')return state.flags[`gate-${map.id}`]?'.':'~';
-  if(tile==='v')return state.flags[`gate-${map.id}`]?'.':'v';
+  if(tile==='f'){
+    if(gateOpen(state,map))return '.';
+    const stage=puzzleState(state,map).position;
+    if(map.id==='d1-0'&&stage===1)return 'p';
+    if(map.id==='d1-0'&&stage===2||map.id==='d3-0'&&stage===1)return 'q';
+    return '~';
+  }
+  if(tile==='v')return gateOpen(state,map)?'.':'v';
   return tile;
 }
 export function unlocked(state,tier){return tier<=state.chapter;}
@@ -254,16 +310,16 @@ export function entityVisible(state,e){
 export function facingEntity(state){
   const map=maps[state.map], [dx,dy]=state.face;
   const find=(x,y,predicate)=>map.entities.find(e=>e.x===x&&e.y===y&&predicate(e)&&entityVisible(state,e));
-  return find(state.x+dx,state.y+dy,()=>true)??find(state.x,state.y,e=>e.kind==='entrance'||e.kind==='exit');
+  return find(state.x+dx,state.y+dy,e=>e.kind!=='decor')??find(state.x,state.y,e=>e.kind==='entrance'||e.kind==='exit');
 }
 export function passable(state,map,x,y){
   const tile=terrain(state,map,x,y);
-  if('#TRh^v'.includes(tile))return false;
+  if('#TRh^vkq'.includes(tile)||stoneAt(state,map,x,y))return false;
   if(tile==='~'&&(map.id!=='world'||!state.inventory.boat))return false;
   if(tile==='?'&&!state.flags[`${map.id}:${x}:${y}`])return false;
   return !map.entities.some(e=>e.x===x&&e.y===y&&entityVisible(state,e)&&(
-    ['npc','quest','recruit','shop','chest','lever','boss','spring','lore'].includes(e.kind)||
-    e.kind==='gate'&&!state.flags[e.id]
+    ['npc','quest','recruit','shop','door','chest','lever','boss','spring','lore','puzzle'].includes(e.kind)||
+    e.kind==='gate'&&!gateOpen(state,map,e.id)
   ));
 }
 export function worldTier(x,y,chapter){

@@ -1,5 +1,8 @@
+import {createJournal} from './book.js';
+import {dungeons,dungeonOptions,operateDungeon} from './dungeon.js';
+import {cuePosition} from './battle-art.js';
 import {heroes,skills,regions,quests} from './story.js';
-import {items,monsters,recipes,shopStock,gearStats,slots} from './catalog.js';
+import {items,recipes,shopStock,gearStats,slots} from './catalog.js';
 import {maps,facingEntity} from './maps.js';
 import {
   newJourney,stats,personName,learn,equip,upgrade,craft,buy,sell,equippedCount,restoreWithItem,
@@ -136,7 +139,7 @@ function showTitle(){
   entries.append(start,button('設定',()=>settings(closePanel)));
   title.append(logo,entries);scene.append(title);
   if(loaded.problem)msg(loaded.problem,true);
-  else msg('');
+  else msg('Ver. 1.1');
 }
 function createHero(){
   let art='ranger';
@@ -181,7 +184,8 @@ function ribbon(actor=-1){
     const st=stats(h), unit=battle?.party[i];
     const block=el('div',i===actor?'member chosen-actor':'member');
     const head=el('div','member-head',personName(state,h));
-    head.append(el('span','',h.hp<=0?'戦闘不能':`Lv${h.level}${unit&&Object.keys(unit.statuses).length?' · '+Object.keys(unit.statuses)[0]:''}`));
+    head.append(el('span','',h.hp<=0?'戦闘不能':`Lv${h.level}`));
+    if(unit)head.append(statusTags(unit.statuses));
     block.title=`HP ${h.hp}/${st.hp} MP ${h.mp}/${st.mp} EXP ${h.xp}/${xpFor(h.level+1)}`;
     block.append(head,bar('HP',h.hp,st.hp,'hp'),bar('MP',h.mp,st.mp,'mp'));root.append(block);
   }
@@ -197,7 +201,7 @@ function showField(){
   consoleUI.hidden=false;
   objective.hidden=false;
   objective.textContent=goal();
-  sound.scene(map.mode);
+  sound.scene(map.mode==='interior'?'town':map.mode);
   drawFrame(Math.floor(performance.now()/164));
 }
 function updateFieldAction(){
@@ -239,11 +243,13 @@ function advance(){
 function applyResult(result){
   if(result.type==='move'){
     if(result.transition){persist();showField();}
+    else if(result.changed)persist();
   }else if(result.type==='dialog'){
     if(result.changed){persist();showField();}
     if(result.chest)sound.effect('chest');
     showDialog(result.lines??state.pending,!result.lines);
   }else if(result.type==='shop')shop(result.name,result.tier);
+  else if(result.type==='puzzle')puzzlePanel();
   else if(result.type==='battle')beginBattle(result.tier,result.boss);
 }
 function step(dx,dy){
@@ -382,37 +388,27 @@ function chart(){
   },menu);
 }
 function bestiary(){
-  panel('旅の図鑑',body=>{
-    const l=list(body);
-    l.append(row('魔物',`${Object.keys(state.seen).length} / ${Object.keys(monsters).length}`,monsterBook));
-    l.append(row('武器・防具・道具',`${Object.keys(state.found).length} / ${Object.keys(items).length}`,itemBook));
-  },menu);
+  createJournal(state,{el,button,row,panel,back:menu})();
 }
-function monsterBook(){
-  panel('魔物図鑑',body=>{
-    const l=list(body);
-    for(const m of Object.values(monsters).filter(m=>Object.hasOwn(state.seen,m.id))){
-      l.append(row(m.name,`討伐 ${state.seen[m.id]}`,()=>panel(m.name,b=>{
-        const c=el('canvas','sprite-preview');c.width=c.height=50;b.append(c);previewSprite(c,m.art);
-        text(b,`生息地　${regions[m.tier].site}周辺`);
-        text(b,`HP ${m.hp}　弱点 ${m.weak}　耐性 ${m.resist}`);
-        if(m.rare&&state.found[m.rare])text(b,`希少品　${items[m.rare].name}`);
-      },monsterBook)));
+function puzzlePanel(message=''){
+  const map=maps[state.map], info=dungeons[map.id], options=dungeonOptions(state,map);
+  if(!options)return;
+  panel(info.title,body=>{
+    text(body,info.hint);
+    if(options.status)text(body,options.status,'puzzle-status');
+    if(message)text(body,message,'hint');
+    const choices=list(body,true);
+    function act(choice){
+      const result=operateDungeon(state,map,choice);
+      if(result.changed)persist();
+      if(result.solved){
+        showField();
+        showDialog([[info.title,'仕掛けが動き、奥の扉が開いた。']]);
+      }else puzzlePanel(result.message);
     }
-    if(!l.children.length)text(body,'魔物と出会うと記録されます。','hint');
-  },bestiary);
-}
-function itemBook(){
-  panel('道具図鑑',body=>{
-    const l=list(body);
-    Object.keys(items).filter(id=>state.found[id]).forEach(id=>{
-      const item=items[id];
-      l.append(row(item.name,item.slot??item.type,()=>panel(item.name,b=>{
-        text(b,item.description);
-        if(item.stats)text(b,Object.entries(item.stats).map(([k,v])=>`${statNames[k]} ${v}`).join('　'));
-      },itemBook)));
-    });
-  },bestiary);
+    for(const [value,label] of options.choices)choices.append(row(label,'',()=>act(value)));
+    choices.append(row('元に戻す','',()=>act('reset')));
+  });
 }
 function journal(){
   panel('依頼と称号',body=>{
@@ -501,15 +497,30 @@ function beginBattle(tier,boss){
   closePanel();
   battle=startBattle(state,tier,boss);
   battle.biome=regions[tier].biome;
+  battle.enteredAt=performance.now();
+  battle.introSpeed=profile.speed;
   battle.log=[`${battle.enemies.map(e=>e.name).join('、')}が現れた。`];
-  sound.scene(boss?'boss':'battle');showBattle();drawFrame(Math.floor(performance.now()/164));scheduleAuto();
+  const current=battle;
+  locked=true;
+  sound.scene(boss?'boss':'battle');showBattle();drawFrame(Math.floor(performance.now()/164));
+  setTimeout(()=>{
+    if(battle!==current)return;
+    locked=false;
+    showBattle();
+    scheduleAuto();
+  },(boss?550:340)/profile.speed);
 }
 function nextActor(){return livingParty(battle).find(p=>!battle.commands[p.index]);}
 function showBattle(){
   const b=battle, actor=nextActor();
   scene.replaceChildren();
   const labels=el('div','battle-labels');
-  for(const e of b.enemies.filter(e=>e.hp>0))labels.append(el('span',e.statuses.溜め?'charging':'',`${e.name}${e.statuses.溜め?' · 溜め':''}`));
+  for(const enemy of b.enemies.filter(e=>(b.visualEnemies?.[e.index]??e.hp)>0)){
+    const badge=el('span',enemy.statuses.溜め?'charging':'',enemy.name);
+    if(enemy.statuses.溜め)badge.append(el('small','charge-warning','力をためている'));
+    badge.append(statusTags(enemy.statuses));
+    labels.append(badge);
+  }
   const inter=el('div','battle-interface'),log=el('div','battle-log');
   log.setAttribute('aria-live','polite');
   const last=b.log.slice(-2).join(' ');
@@ -532,6 +543,40 @@ function showBattle(){
   scene.append(labels,inter,ribbon(locked?-1:actor?.index));
   log.scrollTop=log.scrollHeight;
   fitBattleStage();
+  const duration=(b.boss?550:340)/b.introSpeed;
+  if(locked&&performance.now()-b.enteredAt<duration){
+    const intro=el('div',b.boss?'battle-intro boss-intro':'battle-intro',b.boss?b.enemies[0].name:'魔物が現れた');
+    intro.style.setProperty('--intro',`${duration}ms`);
+    if(b.boss)intro.prepend(el('small','','強敵'));
+    scene.append(intro);
+  }
+  const visible=b.visual??[];
+  const numbers=new Map(visible.filter(event=>['hit','heal','miss'].includes(event.kind)).map(event=>[event.side+event.index,event]));
+  for(const event of numbers.values()){
+      const [x,y]=cuePosition(b,event);
+      const fx=el('div',`number-pop ${event.kind}${event.critical?' critical':''}`);
+      const label=event.critical?'会心':event.affinity>1?'弱点':event.affinity<1?'耐性':event.kind==='miss'?'回避':'';
+      if(label)fx.append(el('small','',label));
+      if(event.amount!==undefined)fx.append(el('strong','',`${event.kind==='heal'?'+':''}${event.amount}`));
+      const aspect=canvas.clientHeight/canvas.clientWidth*4/3;
+      const horizontal=matchMedia('(max-width: 540px)').matches?Math.max(1,aspect):1;
+      fx.style.left=`${50+(x-192)/3.84*horizontal}%`;
+      fx.style.top=`${Math.max(10,y/2.88)}%`;
+      fx.style.setProperty('--pop',`${b.visualDuration}ms`);
+      scene.append(fx);
+  }
+}
+const statusSymbols={毒:'●',眠り:'Z',麻痺:'!',沈黙:'×',加護:'◇',猛攻:'↑',庇護:'◆',脆弱:'↓',防御:'◇',溜め:'▲'};
+function statusTags(statuses){
+  const icons=el('span','status-icons');
+  for(const name of Object.keys(statuses??{})){
+    const icon=el('i','status-icon',statusSymbols[name]??'•');
+    icon.dataset.status=name;
+    icon.title=name;
+    icon.setAttribute('aria-label',name);
+    icons.append(icon);
+  }
+  return icons;
 }
 function fitBattleStage(){
   if(!battle)return;
@@ -545,6 +590,9 @@ function fitBattleStage(){
 function battleLog(){
   panel('戦況',body=>{
     battle.log.forEach(line=>text(body,line));
+    for(const p of battle.party)if(Object.keys(p.statuses).length){
+      text(body,`${personName(state,p.h)}　${Object.keys(p.statuses).join('、')}`,'hint');
+    }
     for(const e of battle.enemies)if(e.hp>0){
       text(body,`${e.name}　${Object.keys(e.statuses).join('、')}`,'hint');
     }
@@ -615,30 +663,37 @@ function flee(){if(battle&&!battle.boss&&!locked)runRound(()=>tryFlee(battle));}
 function runRound(action){
   const b=battle, stamp=++resolution;
   locked=true;clearTimeout(autoTimer);closePanel();
+  b.visualEnemies=b.enemies.map(e=>e.hp);
+  b.fading={};
   action();
   const log=[...b.log];
-  if(log.some(x=>x.includes('ダメージ'))){
-    b.impact=performance.now();
-    sound.effect('hit');
-  }
-  b.log=log.slice(0,Math.min(2,log.length));
-  showBattle();
-  let count=b.log.length;
+  let count=0;
   const tick=()=>{
     if(stamp!==resolution||b!==battle)return;
-    if(count<log.length){
-      count=Math.min(log.length,count+(profile.speed>1?3:2));
-      b.log=log.slice(0,count);
-      showBattle();
-      setTimeout(tick,270/profile.speed);
-      return;
+    if(count>=log.length){
+      locked=false;b.visual=[];b.visualEnemies=null;
+      if(b.outcome){endBattle();return;}
+      b.commands=[];b.log=log;showBattle();scheduleAuto();return;
     }
-    locked=false;
-    if(b.outcome){endBattle();return;}
-    b.commands=[];b.log=log;showBattle();scheduleAuto();
+    const last=count;
+    count=Math.min(log.length,count+(profile.speed>1?3:2));
+    b.log=log.slice(0,count);
+    b.visualAt=performance.now();
+    b.visual=b.events.filter(e=>e.line>last&&e.line<=count);
+    const defeated=b.visual.some(e=>e.side==='enemy'&&e.hp===0);
+    b.visualDuration=(defeated?(b.boss?440:340):270)/profile.speed;
+    for(const event of b.visual){
+      if(event.side!=='enemy')continue;
+      b.visualEnemies[event.index]=event.hp;
+      if(event.hp===0)b.fading[event.index]=b.visualAt;
+    }
+    if(b.visual.some(e=>e.kind==='hit'))sound.effect('hit');
+    showBattle();
+    setTimeout(tick,b.visualDuration+28);
   };
-  setTimeout(tick,370/profile.speed);
+  tick();
 }
+
 function endBattle(){
   const finished=battle;
   battle=null;
@@ -650,10 +705,26 @@ function endBattle(){
   }
   const report=victory(state,finished);
   persist();showField();
-  const lines=[['勝利',`経験値 ${report.xp}　所持金 +${report.gold} G`]];
-  if(Object.keys(report.loot).length)lines.push(['戦利品',Object.entries(report.loot).map(([id,n])=>`${items[id].name} × ${n}`).join('、')]);
-  if(report.levels.length)lines.push(['成長',report.levels.map(([n,l])=>`${n}がLv${l}に上がった。`).join(' ')]);
-  showDialog(lines,false,()=>{if(state.pending.length)showDialog(state.pending,true);});
+  const finish=()=>{
+    closePanel();
+    if(state.pending.length)showDialog(state.pending,true);
+  };
+  panel(finished.boss?'強敵を撃破':'勝利',body=>{
+    const summary=el('div','victory-totals');
+    summary.append(el('div','','経験値'),el('strong','',`+${report.xp}`),
+      el('div','','お金'),el('strong','',`+${report.gold} G`));
+    body.append(summary);
+    if(Object.keys(report.loot).length){
+      const spoils=el('div','victory-loot');
+      spoils.append(el('h3','','戦利品'));
+      for(const [id,n] of Object.entries(report.loot)){
+        spoils.append(el('div',/^r\d/.test(id)?'rare-loot':'',`${items[id].name} × ${n}`));
+      }
+      body.append(spoils);
+    }
+    for(const [name,level] of report.levels)body.append(el('p','level-up',`${name}　レベルアップ！　Lv ${level}`));
+    list(body).append(row('旅を続ける','',finish));
+  },finish);
 }
 
 let hold=0;
@@ -678,7 +749,7 @@ const keys={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[
 let lastStep=0;
 document.addEventListener('keydown',event=>{
   const key=event.key.toLowerCase();
-  if(event.target.matches('input,textarea')){
+  if(event.target.matches('input,textarea,select')){
     if(key==='escape'&&page){event.preventDefault();page.back();}
     return;
   }
@@ -718,10 +789,10 @@ function drawFrame(count){
   else renderTitle(paint,count);
 }
 function animate(now){
-  const count=Math.floor(now/164);
+  const count=Math.floor(now/(battle?32:58));
   if(count!==lastFrame){
     lastFrame=count;
-    drawFrame(count);
+    drawFrame(Math.floor(now/164));
   }
   requestAnimationFrame(animate);
 }

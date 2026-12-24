@@ -1,3 +1,5 @@
+import {dungeons,gateOpen,stoneAt,pushStone,dungeonStep} from './dungeon.js';
+import {formation,recordStep,recordSlide,resetFormation} from './formation.js';
 import {travelerName} from './name.js';
 import {heroes,skills,regions,recruits,quests,afterBoss,epilogue} from './story.js';
 import {items,slots,gearStats,recipes,monsters,shopStock} from './catalog.js';
@@ -83,9 +85,10 @@ export function learn(h,id){
   h.sp-=cost;
   return true;
 }
+const townService=map=>map.mode==='town'||map.mode==='interior';
 export function upgrade(state,h,id){
   const tier=maps[state.map].tier;
-  if(maps[state.map].mode!=='town'||!Object.values(h.gear).includes(id))return false;
+  if(!townService(maps[state.map])||!Object.values(h.gear).includes(id))return false;
   const rank=h.ranks[id]??0, price=35*(rank+1);
   if(rank>=3||state.gold<price||!spend(state,`m${tier}`,rank+1))return false;
   state.gold-=price;
@@ -93,20 +96,20 @@ export function upgrade(state,h,id){
   return true;
 }
 export function craft(state,recipe){
-  if(maps[state.map].mode!=='town'||!recipes.includes(recipe)||Object.entries(recipe.needs).some(([id,n])=>(state.inventory[id]??0)<n))return false;
+  if(!townService(maps[state.map])||!recipes.includes(recipe)||Object.entries(recipe.needs).some(([id,n])=>(state.inventory[id]??0)<n))return false;
   for(const [id,n] of Object.entries(recipe.needs))spend(state,id,n);
   give(state,recipe.out);
   return true;
 }
 export function buy(state,id,shop){
   const map=maps[state.map], price=items[id]?.price;
-  if(map.mode!=='town'||!shopStock(map.tier)[shop]?.includes(id)||state.gold<price)return false;
+  if(!townService(map)||!shopStock(map.tier)[shop]?.includes(id)||state.gold<price)return false;
   state.gold-=price;
   give(state,id);
   return true;
 }
 export function sell(state,id){
-  if(maps[state.map].mode!=='town'||!items[id]?.price||(state.inventory[id]??0)<=equippedCount(state,id))return false;
+  if(!townService(maps[state.map])||!items[id]?.price||(state.inventory[id]??0)<=equippedCount(state,id))return false;
   spend(state,id);
   state.gold+=Math.floor(items[id].price*.5);
   return true;
@@ -133,6 +136,7 @@ export function transition(state,to,at){
   [state.x,state.y]=dest?[dest.x,dest.y]:at??map.spawn;
   state.map=to;
   state.steps=0;
+  resetFormation(state);
   if(map.mode==='town'){state.visited[to]=true;state.lastTown=to;}
   if(map.mode==='dungeon')state.visited[to]=true;
   return {type:'move',transition:true};
@@ -217,7 +221,7 @@ export function interact(state){
     case 'entrance':
       return enter(state,e);
     case 'exit':
-      if(e.stair&&map.entities.some(g=>g.kind==='gate'&&!state.flags[g.id]))return note('下層への扉','古い仕掛けが通路を押さえている。');
+      if(e.stair&&map.entities.some(g=>g.kind==='gate'&&!gateOpen(state,map,g.id)))return note('下層への扉','古い仕掛けが通路を押さえている。');
       return transition(state,e.to,e.at);
     case 'npc':
       return {type:'dialog',lines:e.lines};
@@ -225,6 +229,8 @@ export function interact(state){
       return discuss(state,map.tier);
     case 'recruit':
       return recruit(state,map.tier)??{type:'none'};
+    case 'door':
+      return transition(state,e.to);
     case 'shop':
       return {type:'shop',name:e.id,tier:map.tier};
     case 'chest':
@@ -245,6 +251,8 @@ export function interact(state){
         return {...note(e.name,e.text+' 石碑の裏のかんぬきを引いた。'),changed:true};
       }
       return note(e.name,e.text);
+    case 'puzzle':
+      return gateOpen(state,map)?note(e.name,'仕掛けはすでに動いている。'):{type:'puzzle'};
     case 'lever':
       if(state.flags[e.id])return note(e.name,'仕掛けはすでに動いている。');
       state.flags[e.id]=true;
@@ -253,7 +261,7 @@ export function interact(state){
     case 'gate':
       return note(e.name,'かんぬきが掛かっている。近くに仕掛けがありそうだ。');
     case 'boss':
-      if(map.entities.some(g=>g.kind==='gate'&&!state.flags[g.id]))return note('封印','灯火を包む封印が残っている。仕掛けを探そう。');
+      if(map.entities.some(g=>g.kind==='gate'&&!gateOpen(state,map,g.id)))return note('封印','灯火を包む封印が残っている。仕掛けを探そう。');
       return {type:'battle',tier:map.tier,boss:true};
     case 'spring':
       if(state.flags[e.id])return note(e.name,'水皿は空になった。');
@@ -273,12 +281,26 @@ function enter(state,entity){
 export function walk(state,dx,dy,random=Math.random){
   const map=maps[state.map], x=state.x+dx,y=state.y+dy;
   state.face=[dx,dy];
-  if(!passable(state,map,x,y))return {type:'blocked'};
-  state.x=x;state.y=y;
+  const walkable=(tx,ty)=>passable(state,map,tx,ty);
+  const move=(tx,ty,warp=false)=>{
+    const [px,py]=[state.x,state.y];
+    const previous=formation(state);
+    state.x=tx;state.y=ty;
+    if(warp)resetFormation(state);
+    else recordStep(state,px,py,previous);
+  };
+  const pressed=stoneAt(state,map,x,y)&&pushStone(state,map,dx,dy,walkable);
+  if(!pressed&&!walkable(x,y))return {type:'blocked'};
+  move(x,y);
+  const solved=dungeonStep(state,map,dx,dy,walkable,move);
+  if(dungeons[map.id]?.kind==='ice'&&(state.x!==x||state.y!==y))recordSlide(state,x-dx,y-dy);
+  if(solved||pressed&&gateOpen(state,map))return {...note(dungeons[map.id].title,'仕掛けが動き、奥の扉が開いた。'),changed:true};
+  const positionChanged=state.x!==x||state.y!==y;
+  if(pressed||positionChanged)return {type:'move',changed:true};
   const entrance=map.entities.find(e=>e.x===x&&e.y===y&&entityVisible(state,e)&&(e.kind==='entrance'||e.kind==='exit'&&e.onStep!==false));
   if(entrance)return entrance.kind==='exit'?transition(state,entrance.to,entrance.at):enter(state,entrance);
   if(state.repel>0){state.repel--;return {type:'move'};}
-  if(map.mode==='town')return {type:'move'};
+  if(townService(map))return {type:'move'};
   const tier=map.tier??worldTier(x,y,state.chapter);
   const safe=map.mode==='field'&&cell(map,x,y)==='.';
   if(++state.steps<(safe?15:9))return {type:'move'};
