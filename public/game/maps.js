@@ -1,4 +1,4 @@
-import {regions,fieldNotes,quests} from './story.js';
+import {regions,fieldNotes,quests,recruits} from './story.js';
 
 export const worldLocations = [
   [[5,19],[9,16]],[[13,13],[13,8]],[[8,6],[4,4]],[[20,18],[20,24]],
@@ -66,13 +66,16 @@ townPlans.forEach((plan,tier)=>{
     for(let dx=-1;dx<=1;dx++)for(let dy=-2;dy<0;dy++)tiles[y+dy][x+dx]=dy===-2?'R':'h';
     tiles[y][x]='.';
     tiles[y+1][x]='.';
-    entities.push(marker('shop',x,y,{id:service[i],name:service[i],label:['剣','盾','薬','宿','炉'][i]}));
+    entities.push(marker('shop',x,y,{id:service[i],name:service[i],sign:['sword','shield','bottle','bed','anvil'][i]}));
   });
   entities.push(marker('npc',plan.square[0]+2,plan.square[1],{
     name:fieldNotes[tier][0],lines:[[fieldNotes[tier][0],fieldNotes[tier][1]]],art:tier===4?'smith':'woodcutter',
   }));
-  entities.push(marker('quest',plan.square[0]-2,plan.square[1]+1,{name:quests[tier].person,art:['miko','knight','witch','astralmonk','smith','alchemist','minstrel','ranger'][tier]}));
-  if(tier>=1&&tier<=3)entities.push(marker('recruit',plan.square[0],plan.square[1]-1,{name:['','キアン','ネリ','トワ'][tier],art:['','knight','witch','astralmonk'][tier]}));
+  const companion=recruits[tier]?.id;
+  const host={name:quests[tier].person,art:['miko','knight','witch','astralmonk','smith','alchemist','minstrel','ranger'][tier],companion};
+  const [qx,qy]=companion?[plan.square[0],plan.square[1]-1]:[plan.square[0]-2,plan.square[1]+1];
+  entities.push(marker('quest',qx,qy,host));
+  if(companion)entities.push(marker('recruit',qx,qy,host));
   const [sx,sy]=plan.start;
   tiles[sy+1][sx]='.';
   entities.push(marker('exit',sx,sy+1,{name:'街道へ',to:'world',at:worldLocations[tier][0]}));
@@ -201,12 +204,12 @@ for(let tier=0;tier<regions.length;tier++){
       }
       if(c==='A')point('exit',{name:'下層へ',to:`d${tier}-1`,stair:true,onStep:false});
       if(c==='C')point('chest',{id:`${id}-${x}-${y}`,item:floor?`m${tier}`:x%3===0?`e${tier}-${x%8}`:'tonic',count:floor?2:1});
-      if(c==='G')point('gate',{id:`gate-${id}`,name:'閂の扉'});
+      if(c==='G')point('gate',{id:`gate-${id}`,name:'閉ざされた扉'});
       if(c==='S'||c==='L')point('lever',{id:`gate-${id}`,name:floor?'火皿の支柱':'古い仕掛け'});
-      if(c==='T')point('lore',{name:'古い標',text:floor?(tier===7?'イリオ。「火を集めれば、一度に皆を助けられると思った。」':`${r.seal}の記録。次の間に入る者は、敵が溜めを始めたら防御せよ。`):r.mechanic+' 壁の煤が途切れる場所には、横道が残っている。'});
+      if(c==='T')point('lore',{name:'古い石碑',text:floor?(tier===7?'イリオ。「火を集めれば、一度に皆を助けられると思った。」':`${r.seal}の記録。次の間に入る者は、敵が溜めを始めたら防御せよ。`):r.mechanic+' 壁のすすが途切れる場所には、横道が残っている。'});
       if(c==='B')point('boss',{id:`b${tier}`,name:r.boss,art:r.art});
       if(c==='?')return '?';
-      if(c==='H')point('spring',{id:`spring-${id}`,name:'旅人の手水'});
+      if(c==='H')point('spring',{id:`spring-${id}`,name:'旅人の泉'});
       return '#~'.includes(c)?c:'.';
     }));
     if(!entities.some(e=>e.kind==='lever'))entities.find(e=>e.kind==='lore').secretSwitch=entities.some(e=>e.kind==='gate')?`gate-${id}`:null;
@@ -242,9 +245,16 @@ export function terrain(state,map,x,y){
 export function unlocked(state,tier){return tier<=state.chapter;}
 export function entityVisible(state,e){
   if(e.hidden&&!unlocked(state,e.tier)||e.secret&&!state.flags[e.secret])return false;
-  if(e.kind==='recruit'&&state.party.length>maps[state.map].tier)return false;
+  if(e.companion&&['quest','recruit'].includes(e.kind)){
+    return state.party.some(member=>member.id===e.companion)===(e.kind==='quest');
+  }
   if(e.kind==='boss'&&state.flags[e.id])return false;
   return true;
+}
+export function facingEntity(state){
+  const map=maps[state.map], [dx,dy]=state.face;
+  const find=(x,y,predicate)=>map.entities.find(e=>e.x===x&&e.y===y&&predicate(e)&&entityVisible(state,e));
+  return find(state.x+dx,state.y+dy,()=>true)??find(state.x,state.y,e=>e.kind==='entrance'||e.kind==='exit');
 }
 export function passable(state,map,x,y){
   const tile=terrain(state,map,x,y);

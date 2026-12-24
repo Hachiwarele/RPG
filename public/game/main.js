@@ -1,6 +1,6 @@
 import {heroes,skills,regions,quests} from './story.js';
 import {items,monsters,recipes,shopStock,gearStats,slots} from './catalog.js';
-import {maps} from './maps.js';
+import {maps,facingEntity} from './maps.js';
 import {
   newJourney,stats,personName,learn,equip,upgrade,craft,buy,sell,equippedCount,restoreWithItem,
   transition,walk,interact,defeat,victory,canTravel,towns,achievements,xpFor,healAll,settingsDefault,
@@ -63,11 +63,17 @@ function persist(){
   if(loaded.readonly||!saveGame(storage,state)){msg('保存できません。端末の空き容量とブラウザ設定を確認してください。',true);return;}
   msg('◆ 端末に保存済み');
 }
+function updateSoundButton(){
+  const control=$('sound-toggle');
+  control.setAttribute('aria-pressed',String(profile.mute));
+  control.textContent=profile.mute?'消音中':'音声';
+  control.setAttribute('aria-label',profile.mute?'消音を解除':'消音');
+  control.title=control.getAttribute('aria-label');
+}
 function saveProfile(){
   try{storage.setItem(preferenceKey,JSON.stringify(profile));}catch{msg('設定を保存できません。',true);}
   if(state){state.settings={...profile};if(!battle)persist();}
-  $('sound-toggle').setAttribute('aria-pressed',String(profile.mute));
-  $('sound-toggle').setAttribute('aria-label',profile.mute?'消音を解除':'消音');
+  updateSoundButton();
   sound.update();
 }
 function closePanel(){
@@ -97,7 +103,7 @@ function showTitle(){
   sound.scene('field');
   scene.replaceChildren();
   const title=el('section','title'),logo=el('div','title-lockup');
-  const mark=el('span','title-mark','✦');mark.setAttribute('aria-hidden','true');
+  const mark=el('span','title-mark','◆');mark.setAttribute('aria-hidden','true');
   logo.append(mark,el('h1','','継火の旅路'),el('p','subtitle','LEGACY OF THE FLAME'));
   const entries=el('div','title-list');
   if(loaded.state){
@@ -137,8 +143,8 @@ function createHero(){
   panel('旅人を選ぶ',body=>{
     const form=el('form');
     const label=el('label','form-label','名前'),input=el('input');
-    input.type='text';input.maxLength=12;input.placeholder='アサ';input.autocomplete='off';input.name='hero-name';
-    label.append(input);
+    input.type='text';input.maxLength=48;input.placeholder='アサ';input.autocomplete='off';input.name='hero-name';
+    label.append(input,el('small','hint','12文字まで。空欄ならアサ。'));
     const looks=el('div','appearances');
     for(const [i,key] of appearances.entries()){
       const b=button('',()=>{
@@ -183,11 +189,27 @@ function ribbon(actor=-1){
 }
 function showField(){
   const map=maps[state.map];
-  scene.replaceChildren(el('div','zone',map.name),ribbon());
+  const heading=el('div','field-heading');
+  const action=button('',confirm,'field-action');
+  heading.append(el('div','zone',map.name),action);
+  scene.replaceChildren(heading,ribbon());
+  updateFieldAction();
   consoleUI.hidden=false;
   objective.hidden=false;
   objective.textContent=goal();
   sound.scene(map.mode);
+  drawFrame(Math.floor(performance.now()/164));
+}
+function updateFieldAction(){
+  const action=scene.querySelector('.field-action');
+  if(!action)return;
+  const target=facingEntity(state);
+  const label=target?.name??(target?.kind==='chest'?(state.flags[target.id]?'開いた宝箱':'宝箱'):'');
+  action.hidden=!label;
+  if(label&&action.textContent!==label){
+    action.textContent=label;
+    action.setAttribute('aria-label',label);
+  }
 }
 function showDialog(lines,persistent=false,after){
   if(!lines.length){after?.();return;}
@@ -227,6 +249,7 @@ function applyResult(result){
 function step(dx,dy){
   if(!state||battle||dialog||page)return;
   applyResult(walk(state,dx,dy));
+  updateFieldAction();
 }
 function confirm(){
   if(dialog){advance();return;}
@@ -257,7 +280,7 @@ function menu(){
     const l=list(body,true);
     l.append(row('仲間・育成','',partyList),row('道具袋','',bag),row('装備','',()=>partyList(true)),
       row('地図・転移','',chart),row('図鑑','',bestiary),row('依頼・称号','',journal),
-      row('設定','',()=>settings(menu)),row('表題に戻る','',()=>{persist();loaded=loadGame(storage);showTitle();}));
+      row('設定','',()=>settings(menu)),row('タイトルに戻る','',()=>{persist();loaded=loadGame(storage);showTitle();}));
   });
 }
 function partyList(gear=false){
@@ -271,7 +294,7 @@ function training(h){
     const st=stats(h);
     text(body,`${heroes[h.id].job} Lv${h.level}　HP ${h.hp}/${st.hp}　MP ${h.mp}/${st.mp}`);
     text(body,`攻撃 ${st.atk}　防御 ${st.def}　素早さ ${st.spd}　経験値 ${h.xp}/${xpFor(h.level+1)}`,'hint');
-    text(body,`振り分け可能なスキルポイント ${h.sp}`);
+    text(body,`使えるスキルポイント ${h.sp}`);
     const l=list(body);
     heroes[h.id].skills.forEach((id,i)=>{
       const s=skills[id], learned=h.known.includes(id),cost=i>4?2:1;
@@ -507,6 +530,17 @@ function showBattle(){
   auto.setAttribute('aria-pressed',String(profile.auto));actions.append(auto);
   inter.append(actions);
   scene.append(labels,inter,ribbon(locked?-1:actor?.index));
+  log.scrollTop=log.scrollHeight;
+  fitBattleStage();
+}
+function fitBattleStage(){
+  if(!battle)return;
+  const area=canvas.getBoundingClientRect();
+  const commands=scene.querySelector('.battle-interface').getBoundingClientRect();
+  const labels=scene.querySelector('.battle-labels').getBoundingClientRect();
+  const scale=canvas.height/area.height;
+  battle.ground=Math.min(193,Math.floor((commands.top-area.top-13)*scale));
+  battle.spriteCeiling=Math.max(30,Math.ceil((labels.bottom-area.top+5)*scale));
 }
 function battleLog(){
   panel('戦況',body=>{
@@ -674,6 +708,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){stopHold();if(state&&!battle)persist();}
 });
 window.addEventListener('pagehide',()=>{if(state&&!battle)persist();});
+window.addEventListener('resize',fitBattleStage);
 let lastFrame=-1;
 function drawFrame(count){
   paint.fillStyle='#192530';
@@ -690,7 +725,7 @@ function animate(now){
   }
   requestAnimationFrame(animate);
 }
-$('sound-toggle').setAttribute('aria-pressed',String(profile.mute));
+updateSoundButton();
 showTitle();
 requestAnimationFrame(animate);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});

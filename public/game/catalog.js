@@ -2,9 +2,9 @@ import {regions, skills, elements} from './story.js';
 
 const rosters = [
   '風灯狐:fox 山鳴きコウモリ:bat 野雫:jelly 苔ふくら:thornsnail 枝狩り:mimicflower 風渡りの子:florabbit 鈴芽:chestnutimp',
-  '堰の泥鬼:golem 流れ鰓:reedlurker 鉄脚ガニ:clockcrab 波紋ガエル:cannonfrog 水底の貝守:shellknight 流れ骨:bonefish 水弦の魔女:jellymage',
+  '堰の泥鬼:golem 流れエラ:reedlurker 鉄脚ガニ:clockcrab 波紋ガエル:cannonfrog 水底の貝守:shellknight 流れ骨:bonefish 水弦の魔女:jellymage',
   'ことば食い:eyebook 白鈴の精:bellfairy 書棚の眠り茸:mushroommimic 石墨ナメクジ:quartzslug 灯紙の鬼:paperoni 大角の苔鹿:mossdeer 綴じ針蜘蛛:starspider',
-  '浜の牙:rockshark 沖待ちの亡霊:ghost 砂隠れヤドカリ:hermit 沈んだ鐘:hauntedmirror 底潮クラゲ:jellymage 酸潮の骨魚:bonefish 泡沫の化け箱:chestling',
+  '浜の牙:rockshark 沖待ちの亡霊:ghost 砂隠れヤドカリ:hermit 沈んだ鐘:hauntedmirror 底潮クラゲ:jellymage 酸潮の骨魚:bonefish 泡の化け箱:chestling',
   '赤砂バサミ:scorpion 炭火犬:cinderhound 窯の小鬼:lavaimp 山吹トカゲ:wyvern 赤冠の蛇:basilisk 裏砂の大口:sandworm 灯芯獣:candlebeast',
   '白い大蛾:frostmoth 霜覗き:frosteye 雪山の番人:snowyeti 吹雪の渦:cyclone 凍り殻の亀:icetortoise 凍原の雷羊:stormram 白毛の月狼:moonwolf',
   'さかさ面:onimask 灰鐘コウモリ:bat 塔守の石像:gargoyle 戻り火:wisp 戸のうら鏡:hauntedmirror 野晒し王:slimeking 銅さびの獅子:rockshark',
@@ -61,11 +61,11 @@ export const items = {
   antidote:make('澄み塩','消耗品',19,'毒・眠り・麻痺・沈黙を回復。',{effect:'cure',power:0}),
   feather:make('返り羽','消耗品',65,'戦闘不能の仲間を半分のHPで蘇生。',{effect:'revive',power:50}),
   lure:make('旅人の香','消耗品',24,'48歩の間、通常戦闘を避ける。',{effect:'repel',power:48}),
-  lantern:make('ヨスガの火皿','重要品',0,'サビ婆に渡された火皿。灯火を移して持ち歩ける。'),
+  lantern:make('ヨスガの火皿','重要品',0,'サビばあさんに渡された火皿。灯火を移して持ち歩ける。'),
   boat:make('トバリの舟札','重要品',0,'港の小舟を使うための舟札。'),
 };
 const names = ['柳','流木','鈴枝','黒珊瑚','赤硝子','霜銀','鐘銅','環金','墓海','星鋼'];
-const materials = ['風鳴りの種','流れ杭','頁の切れ端','沈鐘の欠片','赤い炉滓','氷綿','古い銅釘','灰印','鏡の砂','星火の煤'];
+const materials = ['風鳴りの種','流れ杭','ページの切れ端','沈鐘の欠片','赤い炉のかけら','氷綿','古い銅釘','灰印','鏡の砂','星火の煤'];
 const rareNames = ['狐火の鈴','堰の真珠','筆先の眼','泡影の羅針盤','砂竜の鱗環','白鯨の呼子','逆さの鐘舌','灰冠の留め金','無銘の指輪','炉主の星冠'];
 const bossNames = ['風守の指輪','堰食みの大盾','蔵書官の眼鏡','弔い人の外套','暦竜の長剣','白鯨の骨髪飾り','執政官の鉄面','イリオの小冠','無名の白衣','原初の星杖'];
 const baseEquipment = [

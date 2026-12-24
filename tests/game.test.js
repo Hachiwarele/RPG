@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newJourney,transition,interact,victory,defeat,stats,equip,learn,craft,upgrade,buy,sell,canTravel,healAll,awardXp,give,achievements,walk} from '../public/game/state.js';
-import {maps,passable,worldLocations} from '../public/game/maps.js';
+import {maps,passable,worldLocations,facingEntity} from '../public/game/maps.js';
 import {monsters,items,recipes,formations} from '../public/game/catalog.js';
 import {recruits,regions,skills,heroes} from '../public/game/story.js';
 import {startBattle,resolveRound,autoCommand,livingParty,tryFlee} from '../public/game/battle.js';
@@ -255,4 +255,32 @@ test('treasure, levers and facilities are reachable once the necessary routes ar
       assert.ok(path(s,map.spawn,(x,y)=>Math.abs(e.x-x)+Math.abs(e.y-y)<=1),`${map.id} at (${e.x},${e.y}): ${e.kind}`);
     }
   }
+});
+
+test('old save names with a broken character are repaired without losing progress',()=>{
+  const s=newJourney('ヒナ','miko');
+  const stored=new Map();
+  const storage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)};
+  s.name='ヒナ\uD83D';
+  s.gold=217;
+  saveGame(storage,s);
+  assert.equal(loadGame(storage).state.name,'ヒナ');
+  assert.equal(loadGame(storage).state.gold,217);
+  const name=newJourney('  は\u3099'.trim()+'ア'.repeat(15),'miko').name;
+  assert.equal(name,'ば'+'ア'.repeat(11));
+  assert.equal(newJourney('🌱'.repeat(12),'miko').name,'🌱'.repeat(12));
+});
+
+test('the current field target matches the available companion interaction',()=>{
+  const s=newJourney('アサ','ranger');
+  transition(s,'t1');
+  const recruit=maps.t1.entities.find(e=>e.kind==='recruit');
+  s.x=recruit.x;
+  s.y=recruit.y+1;
+  s.face=[0,-1];
+  assert.equal(facingEntity(s).kind,'recruit');
+  assert.equal(facingEntity(s).name,'キアン');
+  assert.equal(interact(s).changed,true);
+  assert.equal(facingEntity(s).kind,'quest');
+  assert.equal(facingEntity(s).name,'キアン');
 });

@@ -1,11 +1,13 @@
 """Optional Chromium smoke test using Python Playwright and a running HTTP preview."""
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 BASE=os.environ.get('FLAME_TEST_URL','http://127.0.0.1:3000/')
 CHROMIUM=os.environ.get('FLAME_CHROMIUM','/usr/bin/chromium')
 SHOTS=os.environ.get('FLAME_SCREENSHOTS')
+PROXY=os.environ.get('HTTPS_PROXY') if urlparse(BASE).scheme=='https' else None
 
 def check_fit(page):
     assert page.locator('#screen').evaluate('(e) => e.getBoundingClientRect().right <= innerWidth')
@@ -13,21 +15,36 @@ def check_fit(page):
     if page.locator('#console').is_visible():
         assert page.locator('#ok-key').evaluate('(e) => e.getBoundingClientRect().bottom <= innerHeight')
 
+def check_font(page,session,selector,expected):
+    page.locator(selector).wait_for()
+    page.evaluate('document.fonts.ready')
+    root=session.send('DOM.getDocument')['root']['nodeId']
+    node=session.send('DOM.querySelector',{'nodeId':root,'selector':selector})['nodeId']
+    fonts=session.send('CSS.getPlatformFontsForNode',{'nodeId':node})['fonts']
+    assert len(fonts)==1 and fonts[0]['familyName']==expected and fonts[0]['isCustomFont'], (selector,fonts)
+
 def shot(page,name):
     if SHOTS:
         page.screenshot(path=str(Path(SHOTS)/f'{name}.png'))
 
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path=CHROMIUM,args=['--no-sandbox','--disable-dev-shm-usage','--no-proxy-server'])
+    args=['--no-sandbox','--disable-dev-shm-usage']
+    if not PROXY:
+        args.append('--no-proxy-server')
+    browser=p.chromium.launch(executable_path=CHROMIUM,args=args,proxy={'server':PROXY} if PROXY else None)
     for width,height in [(320,568),(390,844),(1280,900)]:
         context=browser.new_context(viewport={'width':width,'height':height},has_touch=width<500,is_mobile=width<500)
         page=context.new_page()
+        page.set_default_timeout(10000)
+        cdp=context.new_cdp_session(page)
+        cdp.send('DOM.enable')
+        cdp.send('CSS.enable')
         errors=[]
         page.on('pageerror',lambda error:errors.append(str(error)))
         page.on('console',lambda message:errors.append(message.text) if message.type=='error' else None)
         page.on('response',lambda response:errors.append(f'{response.status}: {response.url}') if response.status>=400 else None)
         page.goto(BASE)
-        page.evaluate('navigator.serviceWorker.ready')
+        check_font(page,cdp,'.title h1','Flame Japanese Serif')
         page.wait_for_function('navigator.serviceWorker.controller !== null')
         page.wait_for_timeout(250)
         check_fit(page)
@@ -36,6 +53,8 @@ with sync_playwright() as p:
         page.get_by_role('textbox',name='名前').fill('ヒナ')
         page.get_by_role('button',name='鈴の旅人').click()
         page.get_by_role('button',name='旅立つ').click()
+        check_font(page,cdp,'.dialog p','Flame Japanese Sans')
+        shot(page,f'dialog-{width}')
         for _ in range(2):
             page.get_by_role('button',name='決定',exact=True).click()
         page.get_by_text('ヨスガ村',exact=True).wait_for()
@@ -44,9 +63,18 @@ with sync_playwright() as p:
         page.get_by_role('button',name='メニュー',exact=True).click()
         page.get_by_role('button',name='仲間・育成').click()
         page.get_by_role('button',name='ヒナ').click()
-        page.get_by_text('振り分け可能なスキルポイント 0').wait_for()
+        page.get_by_text('使えるスキルポイント 0').wait_for()
         for _ in range(3):
             page.get_by_role('button',name='閉じる').click()
+        if width==390:
+            for key in ['ArrowLeft']*4+['ArrowUp']*2:
+                page.keyboard.press(key)
+            page.get_by_role('button',name='鍛冶屋',exact=True).click()
+            check_font(page,cdp,'.panel-head h2','Flame Japanese Serif')
+            shot(page,'forge-390')
+            page.get_by_role('button',name='閉じる').click()
+            for key in ['ArrowDown']*2+['ArrowRight']*4:
+                page.keyboard.press(key)
         if width<500:
             page.get_by_role('button',name='下',exact=True).tap()
         else:
@@ -63,6 +91,7 @@ with sync_playwright() as p:
         page.get_by_role('button',name='旅をつづける').click()
         page.get_by_role('button',name='記録を開く').click()
         page.get_by_text('風止まり',exact=True).wait_for()
+        check_font(page,cdp,'.zone','Flame Japanese Sans')
         page.wait_for_timeout(200)
         if width==390:
             for _ in range(3):

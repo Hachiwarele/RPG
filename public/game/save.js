@@ -1,3 +1,4 @@
+import {travelerName} from './name.js';
 import {maps,cell} from './maps.js';
 import {items} from './catalog.js';
 import {heroes,skills} from './story.js';
@@ -16,7 +17,7 @@ function validate(s){
   return table(s)&&Object.hasOwn(maps,s.map)&&Object.hasOwn(maps,s.lastTown)&&maps[s.lastTown].mode==='town'&&
     integer(s.x)&&integer(s.y)&&cell(maps[s.map],s.x,s.y)!=='#'&&Array.isArray(s.face)&&s.face.length===2&&
     s.face.reduce((n,v)=>n+Math.abs(v),0)===1&&s.face.every(n=>[-1,0,1].includes(n))&&
-    typeof s.name==='string'&&s.name.length<=12&&['ranger','knight','miko','minstrel'].includes(s.art)&&integer(s.chapter,0,10)&&integer(s.gold)&&
+    typeof s.name==='string'&&s.name.length<=48&&['ranger','knight','miko','minstrel'].includes(s.art)&&integer(s.chapter,0,10)&&integer(s.gold)&&
     ['inventory','found','visited','seen','flags','quests','records','settings'].every(k=>table(s[k]))&&
     integer(s.steps)&&integer(s.repel)&&integer(s.victories)&&
     Object.entries(s.inventory).every(([k,v])=>Object.hasOwn(items,k)&&integer(v,1))&&
@@ -35,6 +36,7 @@ function decode(raw){
     if(data.version!==1||typeof data.body!=='string'||checksum(data.body)!==data.checksum)return null;
     const state=JSON.parse(data.body);
     if(!validate(state))return null;
+    state.name=travelerName(state.name);
     state.settings={...settingsDefault,...state.settings};
     for(const id of ['bgm','sfx'])if(!integer(state.settings[id],0,100))state.settings[id]=settingsDefault[id];
     if(![1,2,3].includes(state.settings.speed))state.settings.speed=1;

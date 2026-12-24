@@ -106,6 +106,22 @@ function tile(c,map,code,x,y,gx,gy,frame){
     if(code==='g'&&n%5===0){rect(c,'#ccac7b',x+7,y+11,2,2);rect(c,light,x+7,y+13,1,2);}
   }
 }
+const shopSigns={
+  sword:['.....##','....#.#','...#.#.','..#.#..','.#.#...','..#....','##.#...'],
+  shield:['#######','#.....#','#.....#','#..#..#','.#...#.','..#.#..','...#...'],
+  bottle:['..###..','...#...','..###..','.#...#.','.#.#.#.','.#...#.','..###..'],
+  bed:['.......','#......','###....','#.#####','#######','#.....#','#.....#'],
+  anvil:['.......','#######','.#####.','..###..','...#...','..###..','.#####.'],
+};
+function drawShopSign(c,sign,x,y){
+  rect(c,'#433b42',x+3,y+3,18,20);
+  rect(c,'#c5a179',x+5,y+5,14,16);
+  for(const [row,pixels] of shopSigns[sign].entries()){
+    for(const [col,pixel] of Array.from(pixels).entries()){
+      if(pixel==='#')rect(c,'#342a30',x+5+2*col,y+6+2*row,2,2);
+    }
+  }
+}
 function object(c,e,state,x,y,frame,region){
   if(e.art){
     paintSprite(c,e.art,frame,x+12,y+23,e.kind==='entrance'?30:22,29);
@@ -132,8 +148,7 @@ function object(c,e,state,x,y,frame,region){
       rect(c,e.kind==='spring'?'#9fd3ca':'#e2b977',x+10,y+8,3,8);
       break;
     case 'shop':
-      rect(c,'#433b42',x+3,y+3,18,20);rect(c,'#b28d68',x+5,y+5,14,16);
-      c.fillStyle='#2c2730';c.font='bold 11px sans-serif';c.textAlign='center';c.fillText(e.label,x+12,y+17);
+      drawShopSign(c,e.sign,x,y);
       break;
     case 'exit':
       if(region.mode==='dungeon'){
@@ -177,11 +192,12 @@ export function renderBattle(c,b,frame){
   for(const e of active){
     const n=b.enemies.length;
     const x=192+(e.index-(n-1)/2)*(n===3?101:135);
-    const y=n===1?186:181+e.index%2*11;
+    const y=b.ground-(n===1?0:e.index%2*7);
+    const room=Math.max(20,y-b.spriteCeiling);
     c.globalAlpha=.49;c.fillStyle='#111822';c.beginPath();c.ellipse(x,y-2,b.boss?41:28,5,0,0,2*Math.PI);c.fill();c.globalAlpha=1;
-    paintSprite(c,e.art,frame%frameCount(e.art),x+(strike?(frame%2?3:-3):0),y,b.boss?148:93,b.boss?137:82);
+    paintSprite(c,e.art,frame%frameCount(e.art),x+(strike?(frame%2?3:-3):0),y,b.boss?148:93,Math.min(b.boss?137:82,room));
     if(strike){
-      const h=y-(b.boss?74:51);
+      const h=y-Math.min(b.boss?74:51,Math.round(room*.7));
       rect(c,'#f0c37a',x-13,h,25,2);
       rect(c,'#f5dbaf',x-4,h-5,3,12);
       rect(c,'#d69169',x+11,h-8,3,3);

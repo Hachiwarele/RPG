@@ -81,3 +81,7 @@
 - マップの地形・建物・装飾は `public/game/render.js` で描画。
 - タイトルと戦闘背景、PWA アイコンは `scripts/landscape.py` で描いたオリジナルのピクセル素材。
 - `public/assets/audio/` のフィールド、街、ダンジョン、通常戦闘、ボス戦の5曲と、宝箱、打撃の効果音2点は、このゲーム向けに Sound で生成。既存曲や既存録音を入力に使用していない。ゲームには MP3 を同梱。
+
+## 日本語フォント
+
+[notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) の Noto Sans CJK JP Regular 2.004 と Noto Serif CJK JP Bold 2.003 を使用。ゲーム内の文字に絞って WOFF2 に変換し、配布用のフォント名を Flame Japanese Sans と Flame Japanese Serif に変更した。[SIL Open Font License 1.1 と著作権表示](public/assets/fonts/OFL.txt) を同梱。

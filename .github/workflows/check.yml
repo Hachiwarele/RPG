@@ -20,3 +20,8 @@ jobs:
           node-version: 24
       - run: npm test
       - run: node scripts/cache-index.mjs --check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install fonttools==4.61.1 brotli==1.1.0
+      - run: python scripts/subset-fonts.py --check

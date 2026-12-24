@@ -1,6 +1,7 @@
+import {travelerName} from './name.js';
 import {heroes,skills,regions,recruits,quests,afterBoss,epilogue} from './story.js';
 import {items,slots,gearStats,recipes,monsters,shopStock} from './catalog.js';
-import {maps,cell,passable,worldLocations,worldTier,unlocked,entityVisible} from './maps.js';
+import {maps,cell,passable,worldLocations,worldTier,unlocked,entityVisible,facingEntity} from './maps.js';
 
 export const xpFor=level=>level<2?0:Math.round(34*(level-1)**1.48);
 export const settingsDefault={bgm:55,sfx:65,mute:false,speed:1,auto:false};
@@ -27,11 +28,11 @@ export function healAll(state){
 }
 export function newJourney(name, art){
   const [x,y]=maps.t0.spawn;
-  const s={name:name.trim().slice(0,12)||'アサ',art,map:'t0',x,y,face:[0,-1],lastTown:'t0',chapter:0,steps:0,repel:0,
+  const s={name:travelerName(name),art,map:'t0',x,y,face:[0,-1],lastTown:'t0',chapter:0,steps:0,repel:0,
     gold:95,inventory:{herb:5,ether:1,lantern:1,'e0-0':1},found:{herb:true,ether:true,lantern:true,'e0-0':true},
     visited:{t0:true},seen:{},flags:{},party:[starter('hero')],pending:[
-      ['サビ婆','アサノキの枝から最後の火を移したよ。今朝は、風根の祠の火も消えかけた。'],
-      ['サビ婆','村の東へお行き。古い灯を見つけたら、この火皿をかざすんだ。'],
+      ['サビばあさん','村の大樹から、消えかけた火をこの皿に移したよ。東にある風根の祠の火も、もうじき消えそうだ。'],
+      ['サビばあさん','村を出たら、北へ少し歩いて東の道に入るんだよ。祠で灯を見つけたら、この火皿をかざしておくれ。'],
     ],quests:{},victories:0,records:{},settings:{...settingsDefault}};
   s.party[0].gear.武器='e0-0';
   healAll(s);
@@ -202,15 +203,14 @@ export function interact(state){
   const map=maps[state.map];
   const [dx,dy]=state.face;
   const x=state.x+dx,y=state.y+dy;
-  const visible=map.entities.filter(e=>entityVisible(state,e));
-  const entity=visible.find(e=>e.x===x&&e.y===y)??visible.find(e=>e.x===state.x&&e.y===state.y&&['entrance','exit'].includes(e.kind));
+  const entity=facingEntity(state);
   if(!entity){
     if(cell(map,x,y)!=='?')return {type:'none'};
     const flag=`${map.id}:${x}:${y}`;
     if(state.flags[flag])return {type:'none'};
     state.flags[flag]=true;
     state.records.secrets=(state.records.secrets??0)+1;
-    return {...note('隠し通路','煤の切れ目に手を伸ばすと、石板が横へ滑った。'),changed:true};
+    return {...note('隠し通路','すすの切れ目に手を伸ばすと、石板が横へ滑った。'),changed:true};
   }
   const e=entity;
   switch(e.kind){
@@ -228,7 +228,7 @@ export function interact(state){
     case 'shop':
       return {type:'shop',name:e.id,tier:map.tier};
     case 'chest':
-      if(state.flags[e.id])return note('宝箱','蓋は開いている。');
+      if(state.flags[e.id])return note('宝箱','ふたは開いている。');
       state.flags[e.id]=true;
       state.records.chests=(state.records.chests??0)+1;
       give(state,e.item,e.count);
@@ -242,7 +242,7 @@ export function interact(state){
       }
       if(e.secretSwitch&&!state.flags[e.secretSwitch]){
         state.flags[e.secretSwitch]=true;
-        return {...note(e.name,e.text+' 標の裏にある閂を引いた。'),changed:true};
+        return {...note(e.name,e.text+' 石碑の裏のかんぬきを引いた。'),changed:true};
       }
       return note(e.name,e.text);
     case 'lever':
@@ -251,7 +251,7 @@ export function interact(state){
       state.records.levers=(state.records.levers??0)+1;
       return {...note(e.name,'奥で石が動く音がした。'),changed:true};
     case 'gate':
-      return note(e.name,'閂が掛かっている。近くに仕掛けがありそうだ。');
+      return note(e.name,'かんぬきが掛かっている。近くに仕掛けがありそうだ。');
     case 'boss':
       if(map.entities.some(g=>g.kind==='gate'&&!state.flags[g.id]))return note('封印','灯火を包む封印が残っている。仕掛けを探そう。');
       return {type:'battle',tier:map.tier,boss:true};
