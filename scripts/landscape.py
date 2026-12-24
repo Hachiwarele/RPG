@@ -91,13 +91,3 @@ def landscape(name,p):
 
 for key,colors in SCENES.items():
     landscape(key,colors)
-
-im=Image.new('RGB',(64,64),'#141d27')
-d=ImageDraw.Draw(im)
-d.rectangle((4,4,59,59),outline='#9a7950',width=2)
-d.rectangle((8,8,55,55),outline='#51463c')
-d.polygon([(32,10),(44,31),(40,43),(33,49),(22,44),(19,35),(25,28),(26,18),(30,24)],fill='#b85d3c')
-d.polygon([(32,19),(39,32),(37,41),(31,46),(25,40),(25,34)],fill='#eea369')
-d.polygon([(32,29),(35,37),(32,42),(28,40)],fill='#ffdead')
-for size in (192,512):
-    im.resize((size,size),Image.Resampling.NEAREST).save(OUT/f'icon-{size}.png',optimize=True)
